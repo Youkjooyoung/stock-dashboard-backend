@@ -68,6 +68,10 @@ public class JwtUtil {
 		return parse(token, accessKey, TYPE_ACCESS).getSubject();
 	}
 
+	public Date getAccessExpiration(String token) {
+		return parse(token, accessKey, TYPE_ACCESS).getExpiration();
+	}
+
 	public String getEmailFromRefresh(String token) {
 		return parse(token, refreshKey, null).getSubject();
 	}

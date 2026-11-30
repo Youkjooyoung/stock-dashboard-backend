@@ -29,6 +29,7 @@ import com.stock.dashboard.service.IdentityService;
 import com.stock.dashboard.service.OAuthLinkStateStore;
 import com.stock.dashboard.service.SocialLoginService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 
@@ -152,8 +153,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(@RequestBody UserLoginRequest req) {
-        Map<String, String> tokens = authService.login(req);
+    public ResponseEntity<Map<String, Object>> login(@RequestBody UserLoginRequest req, HttpServletRequest http) {
+        Map<String, String> tokens = authService.login(req, clientIp(http));
         Map<String, Object> res = new HashMap<>(tokens);
         // 계정 복구로 임시 비밀번호를 받은 사용자는 프론트가 비밀번호 변경 화면으로 보낸다(문자 "Y" 대신 true 로 응답).
         if ("Y".equals(tokens.get("forcePwChange"))) {
@@ -241,5 +242,11 @@ public class AuthController {
     @PostMapping("/check-deleted")
     public ResponseEntity<Map<String, Object>> checkDeleted(@RequestBody Map<String, String> body) {
         return ResponseEntity.ok(identityService.checkDeletedAccount(body.get("email")));
+    }
+
+    // nginx 가 넣는 X-Real-IP(실제 접속 IP). 앱 포트(8443)는 밖에서 닫혀 있어 nginx 를 거친 요청만 온다.
+    private static String clientIp(HttpServletRequest http) {
+        String ip = http.getHeader("X-Real-IP");
+        return ip != null && !ip.isBlank() ? ip.trim() : http.getRemoteAddr();
     }
 }

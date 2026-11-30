@@ -67,6 +67,7 @@ public class StockService {
 	private final EmailService emailService;
 	private final HttpClient httpClient;
 	private final ObjectMapper mapper = new ObjectMapper();
+	private final Object       priceWriteLock = new Object();
 
 	@Value("${api.data.serviceKey}")
 	private String serviceKey;
@@ -119,8 +120,7 @@ public class StockService {
 		for (StockPriceDto dto : list) {
 			try {
 				// 처음 보는 종목이면 종목 목록에도 넣는다. 시세가 이미 있으면 0건이 저장된다(중복 무시).
-				stockDao.insertStockItemIfNotExists(dto);
-				int affected = stockDao.insertStockPrice(dto);
+				int affected = savePrice(dto);
 				if (affected > 0)
 					inserted++;
 				else
@@ -214,14 +214,25 @@ public class StockService {
 		int inserted = 0;
 		for (StockPriceDto dto : list) {
 			try {
-				stockDao.insertStockItemIfNotExists(dto);
-				if (stockDao.insertStockPrice(dto) > 0) inserted++;
+				if (savePrice(dto) > 0) inserted++;
 			} catch (Exception e) {
 				log.warn("[히스토리] 저장 실패 - {}: {}", dto.getItmsNm(), e.getMessage());
 			}
 		}
 		log.info("[히스토리] ticker={} 신규 {}건 저장 ({}~{})", ticker, inserted, startDate, endDate);
 		return inserted;
+	}
+
+	/**
+	 * 종목·시세 한 건 저장. 시세 INSERT 는 "같은 날짜가 없을 때만" 넣지만(NOT EXISTS), 기동 백필·11시 수집·관리자 수집이
+	 * 동시에 돌면 두 스레드가 함께 "없음"을 보고 둘 다 넣을 수 있다. 서버 한 대라 저장만 한 줄로 세워 중복을 막는다.
+	 * (DB 유니크 키는 큰 테이블이라 운영 중 마이그레이션 대신 docs 의 수동 SQL 로 건다.)
+	 */
+	private int savePrice(StockPriceDto dto) {
+		synchronized (priceWriteLock) {
+			stockDao.insertStockItemIfNotExists(dto);
+			return stockDao.insertStockPrice(dto);
+		}
 	}
 
 	private static boolean isWeekday(LocalDate date) {

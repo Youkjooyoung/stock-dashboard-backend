@@ -1,5 +1,6 @@
 package com.stock.dashboard.config;
 
+import java.util.Date;
 import java.util.List;
 
 import org.springframework.messaging.Message;
@@ -9,6 +10,7 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
@@ -60,7 +62,11 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         List<SimpleGrantedAuthority> authorities = role != null
                 ? List.of(new SimpleGrantedAuthority("ROLE_" + role))
                 : List.of();
-        accessor.setUser(new UsernamePasswordAuthenticationToken(jwtUtil.getEmailFromAccess(token), null, authorities));
+        UsernamePasswordAuthenticationToken user =
+                new UsernamePasswordAuthenticationToken(jwtUtil.getEmailFromAccess(token), null, authorities);
+        // 토큰 만료 시각을 기억해 두고 메시지마다 확인한다(접속 때 한 번만 보면 로그아웃·만료 뒤에도 연결이 살아 있다).
+        user.setDetails(jwtUtil.getAccessExpiration(token));
+        accessor.setUser(user);
     }
 
     private void checkSubscribe(StompHeaderAccessor accessor) {
@@ -87,6 +93,12 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private void requireUser(StompHeaderAccessor accessor) {
         if (accessor.getUser() == null) {
             throw new MessagingException("로그인이 필요합니다.");
+        }
+        // 접속에 쓴 액세스 토큰이 만료됐으면 거부한다. 클라이언트는 새 토큰으로 다시 접속한다.
+        if (accessor.getUser() instanceof Authentication auth
+                && auth.getDetails() instanceof Date expiresAt
+                && expiresAt.before(new Date())) {
+            throw new MessagingException("로그인이 만료되었습니다. 다시 연결해주세요.");
         }
     }
 }

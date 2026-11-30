@@ -3,6 +3,7 @@ package com.stock.dashboard.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -77,7 +78,7 @@ class AuthServiceTest {
             req.setEmail("me@test.com");
             req.setPassword("P@ssw0rd!");
 
-            Map<String, String> tokens = authService.login(req);
+            Map<String, String> tokens = authService.login(req, "1.2.3.4");
 
             assertThat(tokens.get("accessToken")).isEqualTo("access-jwt");
             assertThat(tokens.get("refreshToken")).isEqualTo("refresh-jwt");
@@ -102,7 +103,7 @@ class AuthServiceTest {
             req.setEmail("me@test.com");
             req.setPassword("TempPw12!");
 
-            Map<String, String> tokens = authService.login(req);
+            Map<String, String> tokens = authService.login(req, "1.2.3.4");
 
             assertThat(tokens.get("forcePwChange")).isEqualTo("Y");
         }
@@ -116,7 +117,7 @@ class AuthServiceTest {
             req.setEmail("nouser@test.com");
             req.setPassword("P@ssw0rd!");
 
-            assertThatThrownBy(() -> authService.login(req))
+            assertThatThrownBy(() -> authService.login(req, "1.2.3.4"))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("이메일 또는 비밀번호");
         }
@@ -132,7 +133,7 @@ class AuthServiceTest {
             req.setEmail("me@test.com");
             req.setPassword("P@ssw0rd!");
 
-            assertThatThrownBy(() -> authService.login(req))
+            assertThatThrownBy(() -> authService.login(req, "1.2.3.4"))
                     .hasMessageContaining("계정이 잠겼습니다");
         }
 
@@ -147,7 +148,7 @@ class AuthServiceTest {
             req.setEmail("me@test.com");
             req.setPassword("P@ssw0rd!");
 
-            assertThatThrownBy(() -> authService.login(req))
+            assertThatThrownBy(() -> authService.login(req, "1.2.3.4"))
                     .hasMessageContaining("이메일 인증");
         }
 
@@ -162,7 +163,7 @@ class AuthServiceTest {
             req.setEmail("me@test.com");
             req.setPassword("WrongPass!");
 
-            assertThatThrownBy(() -> authService.login(req))
+            assertThatThrownBy(() -> authService.login(req, "1.2.3.4"))
                     .hasMessageContaining("남은 시도");
 
             verify(userDao).updateLoginFail("me@test.com");
@@ -238,7 +239,7 @@ class AuthServiceTest {
             when(jwtUtil.generateRefreshToken(anyString())).thenReturn("r");
             when(jwtUtil.getRefreshExpiredAt()).thenReturn(new Date());
 
-            Map<String, String> tokens = authService.login(loginReq("me@test.com", "P@ssw0rd!"));
+            Map<String, String> tokens = authService.login(loginReq("me@test.com", "P@ssw0rd!"), "1.2.3.4");
 
             assertThat(tokens).containsEntry("accessToken", "a");
             verify(userDao, times(2)).resetLoginFail("me@test.com"); // 잠금 해제 1번 + 로그인 성공 1번
@@ -252,53 +253,123 @@ class AuthServiceTest {
             user.setLockedUntil(new Date(System.currentTimeMillis() + 60_000));
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
 
-            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "P@ssw0rd!")))
+            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "P@ssw0rd!"), "1.2.3.4"))
                     .hasMessageContaining("15분간");
             verify(userDao, never()).resetLoginFail(anyString());
         }
 
         @Test
-        @DisplayName("5번째로 틀리면 잠금 안내(남은 시도 0회라고 하지 않는다)")
-        void fifthFailure_locks() {
+        @DisplayName("[보안] 같은 IP 에서 5번 틀리면 그 IP 만 15분 막는다(계정은 잠그지 않음)")
+        void fifthFailureFromSameIp_throttlesOnlyThatIp() {
             UserDto user = activeUser("me@test.com", "P@ssw0rd!");
-            user.setLoginFailCnt(4);
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
 
-            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong")))
+            for (int i = 1; i <= 4; i++) {
+                assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"))
+                        .hasMessageContaining("남은 시도");
+            }
+            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"))
                     .hasMessageContaining("15분간");
-            verify(userDao).updateLoginFail("me@test.com");
+            // 같은 IP 는 비밀번호가 맞아도 막힌다
+            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "P@ssw0rd!"), "6.6.6.6"))
+                    .hasMessageContaining("15분간");
         }
+
+        @Test
+        @DisplayName("[보안] 남(다른 IP)이 내 계정으로 5번 틀려도 나는 내 IP 에서 로그인할 수 있다")
+        void otherIpCanStillLogin() {
+            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
+            when(userDao.findByEmail("me@test.com")).thenReturn(user);
+            when(jwtUtil.generateAccessToken(anyString(), anyString())).thenReturn("a");
+            when(jwtUtil.generateRefreshToken(anyString())).thenReturn("r");
+            when(jwtUtil.getRefreshExpiredAt()).thenReturn(new Date());
+
+            for (int i = 0; i < 5; i++) {
+                assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"));
+            }
+            assertThat(authService.login(loginReq("me@test.com", "P@ssw0rd!"), "1.2.3.4")).containsEntry("accessToken", "a");
+        }
+
+        @Test
+        @DisplayName("[보안] 비밀번호가 틀리면 이메일 인증 여부를 알려 주지 않는다(가입 여부 노출 방지)")
+        void unverifiedWithWrongPassword_doesNotRevealVerification() {
+            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
+            user.setEmailVerified("N");
+            when(userDao.findByEmail("me@test.com")).thenReturn(user);
+
+            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "1.2.3.4"))
+                    .hasMessageContaining("비밀번호가 틀렸습니다")
+                    .hasMessageNotContaining("이메일 인증");
+        }
+
     }
 
     @Nested
     @DisplayName("[보안] 리프레시 토큰 교체·무효화, 메일 발송 제한")
     class TokenAndMailTest {
 
-        @Test
-        @DisplayName("refresh 는 새 리프레시 토큰을 발급하고 DB 의 예전 토큰을 바꾼다(rotation)")
-        void refresh_rotatesRefreshToken() {
-            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
-            when(jwtUtil.validateRefreshToken("old-r")).thenReturn(true);
-            when(refreshTokenDao.findByToken("old-r")).thenReturn(new com.stock.dashboard.dto.RefreshTokenDto());
-            when(jwtUtil.getEmailFromRefresh("old-r")).thenReturn("me@test.com");
-            when(userDao.findByEmail("me@test.com")).thenReturn(user);
+        private com.stock.dashboard.dto.RefreshTokenDto row(String token, String prev, long prevValidForMs) {
+            com.stock.dashboard.dto.RefreshTokenDto dto = new com.stock.dashboard.dto.RefreshTokenDto();
+            dto.setTokenId(5);
+            dto.setUserId(1);
+            dto.setToken(token);
+            dto.setPrevToken(prev);
+            dto.setPrevValidUntil(prev == null ? null : new Date(System.currentTimeMillis() + prevValidForMs));
+            return dto;
+        }
+
+        private void givenValidUser(String refreshToken) {
+            when(jwtUtil.validateRefreshToken(refreshToken)).thenReturn(true);
+            when(jwtUtil.getEmailFromRefresh(refreshToken)).thenReturn("me@test.com");
+            when(userDao.findByEmail("me@test.com")).thenReturn(activeUser("me@test.com", "P@ssw0rd!"));
             when(jwtUtil.generateAccessToken("me@test.com", "USER")).thenReturn("new-a");
+        }
+
+        @Test
+        @DisplayName("refresh 는 새 리프레시 토큰을 발급하고 DB 의 토큰을 바꾼다(rotation)")
+        void refresh_rotatesRefreshToken() {
+            givenValidUser("old-r");
+            when(refreshTokenDao.findByToken("old-r")).thenReturn(row("old-r", null, 0));
             when(jwtUtil.generateRefreshToken("me@test.com")).thenReturn("new-r");
 
             Map<String, String> res = authService.refresh("old-r");
 
             assertThat(res).containsEntry("accessToken", "new-a").containsEntry("refreshToken", "new-r");
-            verify(refreshTokenDao).deleteByUserId(1);
-            verify(refreshTokenDao).insertRefreshToken(any());
+            verify(refreshTokenDao).rotate(eq(5), eq("new-r"), any(), eq(30));
         }
 
         @Test
-        @DisplayName("DB 에 없는(이미 교체된) 리프레시 토큰은 거부한다")
-        void refresh_rejectsReplacedToken() {
-            when(jwtUtil.validateRefreshToken("used-r")).thenReturn(true);
-            when(refreshTokenDao.findByToken("used-r")).thenReturn(null);
+        @DisplayName("방금(30초 안) 교체된 예전 토큰은 다른 탭의 동시 갱신으로 보고 현재 토큰을 돌려준다")
+        void refresh_acceptsJustRotatedTokenWithinGrace() {
+            givenValidUser("old-r");
+            when(refreshTokenDao.findByToken("old-r")).thenReturn(null);
+            when(refreshTokenDao.findByPrevToken("old-r")).thenReturn(row("current-r", "old-r", 20_000));
 
-            assertThatThrownBy(() -> authService.refresh("used-r")).hasMessageContaining("Refresh Token");
+            Map<String, String> res = authService.refresh("old-r");
+
+            assertThat(res).containsEntry("refreshToken", "current-r");
+            verify(refreshTokenDao, never()).deleteByUserId(anyInt());
+        }
+
+        @Test
+        @DisplayName("[도난 감지] 유예 시간이 지난 예전 토큰이 다시 오면 그 사용자의 로그인을 모두 끊는다")
+        void refresh_revokesAllOnStaleReuse() {
+            givenValidUser("stolen-r");
+            when(refreshTokenDao.findByToken("stolen-r")).thenReturn(null);
+            when(refreshTokenDao.findByPrevToken("stolen-r")).thenReturn(row("current-r", "stolen-r", -1_000));
+
+            assertThatThrownBy(() -> authService.refresh("stolen-r")).hasMessageContaining("Refresh Token");
+            verify(refreshTokenDao).deleteByUserId(1);
+        }
+
+        @Test
+        @DisplayName("DB 에 없는 리프레시 토큰은 거부한다")
+        void refresh_rejectsUnknownToken() {
+            givenValidUser("unknown-r");
+            when(refreshTokenDao.findByToken("unknown-r")).thenReturn(null);
+            when(refreshTokenDao.findByPrevToken("unknown-r")).thenReturn(null);
+
+            assertThatThrownBy(() -> authService.refresh("unknown-r")).hasMessageContaining("Refresh Token");
             verify(jwtUtil, never()).generateRefreshToken(anyString());
         }
 

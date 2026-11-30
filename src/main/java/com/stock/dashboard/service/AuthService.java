@@ -43,8 +43,12 @@ public class AuthService {
     // 비밀번호 재설정·인증 메일은 회원마다 1시간에 3통까지(합쳐서) 보낸다.
     private final RequestLimiter        mailLimiter = new RequestLimiter(3, Duration.ofHours(1), Clock.systemUTC());
 
-    private static final int    MAX_LOGIN_FAILURES = 5;
+    private static final int    MAX_LOGIN_FAILURES = 5;    // 같은 IP·같은 계정 15분 기준
+    private final RequestLimiter        loginFailLimiter = new RequestLimiter(MAX_LOGIN_FAILURES, Duration.ofMinutes(15), Clock.systemUTC());
+    // 리프레시 토큰을 바꾼 뒤 예전 토큰을 받아 주는 시간(여러 탭 동시 갱신용).
+    private static final int    ROTATION_GRACE_SECONDS = 30;
     private static final String LOCKED_MESSAGE     = "로그인 시도 횟수 초과로 15분간 로그인이 제한됩니다. 잠시 후 다시 시도해주세요.";
+    // 계정 누적 실패 잠금 기준은 UserMapper.updateLoginFail 의 20 이다(여러 IP 로 나눈 대입 공격 대비).
 
     /** 이메일 회원가입. 본인인증(PortOne) 결과와 입력한 이름·전화번호가 같아야 가입되고, 인증 메일을 보낸다. */
     @Transactional(rollbackFor = Exception.class)
@@ -85,26 +89,34 @@ public class AuthService {
      * 이메일 로그인. 비밀번호를 5번 틀리면 15분 잠긴다(잠금 계산은 UserMapper.updateLoginFail).
      * 성공하면 액세스·리프레시 토큰과 사용자 정보를 돌려준다.
      */
-    public Map<String, String> login(UserLoginRequest req) {
+    public Map<String, String> login(UserLoginRequest req, String clientIp) {
         // 관리자 계정 아이디는 이메일 형식이 아닌 "admin" 이라 형식 검사에서 뺀다.
         if (!"admin".equals(req.getEmail())) {
             validator.validateEmail(req.getEmail());
         }
 
+        // 같은 IP 에서 같은 계정으로 5번 틀리면 그 IP 만 15분 막는다.
+        // 계정 자체를 5번에 잠그면 남이 내 이메일로 일부러 틀려 내 계정을 계속 잠글 수 있었다.
+        // 여러 IP 로 나눈 대입 공격은 계정 누적 실패(ACCOUNT_LOCK_THRESHOLD, UserMapper.updateLoginFail)로 막는다.
+        String throttleKey = String.valueOf(req.getEmail()).toLowerCase() + "|" + clientIp;
+        if (loginFailLimiter.count(throttleKey) >= MAX_LOGIN_FAILURES)
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
+
         UserDto user = userDao.findByEmail(req.getEmail());
         if (user == null)
             throw new BusinessException("이메일 또는 비밀번호가 틀렸습니다.");
         ensureNotLocked(user);
-        if (!"Y".equals(user.getEmailVerified()))
-            throw new BusinessException("이메일 인증이 필요합니다.");
 
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
+            loginFailLimiter.tryAcquire(throttleKey);
             userDao.updateLoginFail(req.getEmail());
-            // user 는 실패 횟수를 올리기 전에 읽은 값이므로 +1 해서 계산한다.
-            int remaining = MAX_LOGIN_FAILURES - (user.getLoginFailCnt() + 1);
-            if (remaining <= 0) throw new BusinessException(HttpStatus.FORBIDDEN, LOCKED_MESSAGE);
+            int remaining = MAX_LOGIN_FAILURES - loginFailLimiter.count(throttleKey);
+            if (remaining <= 0) throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
             throw new BusinessException("비밀번호가 틀렸습니다. 남은 시도: " + remaining + "회");
         }
+        // 비밀번호가 맞은 뒤에만 알려 준다(비밀번호를 몰라도 가입 여부를 알 수 있던 문제).
+        if (!"Y".equals(user.getEmailVerified()))
+            throw new BusinessException("이메일 인증이 필요합니다.");
 
         userDao.resetLoginFail(req.getEmail());
         Map<String, String> tokens = issueTokens(user);
@@ -141,15 +153,29 @@ public class AuthService {
     public Map<String, String> refresh(String refreshToken) {
         if (!jwtUtil.validateRefreshToken(refreshToken))
             throw new BusinessException("유효하지 않은 Refresh Token입니다.");
-        RefreshTokenDto rtDto = refreshTokenDao.findByToken(refreshToken);
-        if (rtDto == null)
-            throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
         UserDto user = userDao.findByEmail(jwtUtil.getEmailFromRefresh(refreshToken));
         if (user == null)
             throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
-        return Map.of(
-            "accessToken",  jwtUtil.generateAccessToken(user.getEmail(), user.getRole()),
-            "refreshToken", replaceRefreshToken(user));
+        String accessToken = jwtUtil.generateAccessToken(user.getEmail(), user.getRole());
+
+        RefreshTokenDto current = refreshTokenDao.findByToken(refreshToken);
+        if (current != null && current.getUserId() == user.getUserId()) {
+            String next = jwtUtil.generateRefreshToken(user.getEmail());
+            refreshTokenDao.rotate(current.getTokenId(), next, jwtUtil.getRefreshExpiredAt(), ROTATION_GRACE_SECONDS);
+            return Map.of("accessToken", accessToken, "refreshToken", next);
+        }
+
+        // 방금 교체된 예전 토큰: 다른 탭이 거의 동시에 갱신한 경우라 지금 토큰을 다시 준다.
+        RefreshTokenDto rotated = refreshTokenDao.findByPrevToken(refreshToken);
+        if (rotated != null && rotated.getUserId() == user.getUserId()) {
+            if (rotated.getPrevValidUntil() != null && rotated.getPrevValidUntil().after(new Date())) {
+                return Map.of("accessToken", accessToken, "refreshToken", rotated.getToken());
+            }
+            // 한참 지난 예전 토큰을 누가 다시 썼다 = 도난 의심. 이 사용자의 로그인을 모두 끊는다.
+            refreshTokenDao.deleteByUserId(user.getUserId());
+            log.warn("[토큰] 교체된 리프레시 토큰 재사용 감지, 로그인 모두 해제: userId={}", user.getUserId());
+        }
+        throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
     }
 
     public void logout(String refreshToken) {
