@@ -64,7 +64,14 @@ public class NewsService {
             log.warn("[뉴스] 네이버 호출 한도 초과, 저장된 결과로 응답");
             return cached != null ? cached.items() : List.of();
         }
-        List<NewsDto> items = fetchNews(query, safeDisplay);
+        List<NewsDto> items;
+        try {
+            items = fetchNews(query, safeDisplay);
+        } catch (Exception e) {
+            // 뉴스는 부가 정보라 네이버 연결 실패·시간 초과도 500 대신 저장된 결과나 빈 목록으로 응답한다.
+            log.warn("[뉴스] 네이버 검색 호출 실패: {}", e.getMessage());
+            return cached != null ? cached.items() : List.of();
+        }
         cache.put(key, new Cached(Instant.now(), items));
         return items;
     }
