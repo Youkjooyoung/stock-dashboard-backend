@@ -2,7 +2,7 @@
 
 ## Project
 - Spring Boot 3.3.10 backend for the stock dashboard.
-- Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth, PortOne, Resend, AWS S3, OpenAI.
+- Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth, PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK).
 - Main package: `com.stock.dashboard`.
 
 ## Local Commands
@@ -14,7 +14,7 @@
 - Keep real credentials out of tracked files.
 - Use `src/main/resources/application.properties.example` as the environment variable checklist.
 - Local `application.properties` may exist for development, but all secrets must come from environment variables.
-- AI analysis uses OpenAI Responses API with `OPENAI_API_KEY` and optional `OPENAI_MODEL`.
+- AI analysis uses the Claude API through the official Anthropic Java SDK (`anthropic-java`) with `ANTHROPIC_API_KEY` and optional `ANTHROPIC_MODEL` (default `claude-opus-5-5`). The SDK owns its HTTP client, timeout and retries; the shared `HttpClient` rule below is for raw HTTP calls.
 
 ## Coding Rules
 - Use constructor injection with `@RequiredArgsConstructor` and `private final` dependencies.
@@ -66,6 +66,6 @@ These rules come from the 2026-10-15 security review. Each one closes a problem 
 
 ## Latest Verified State
 - Date: 2026-05-04
-- OpenAI analysis service has explicit connect/request timeouts.
+- AI analysis service sets an explicit request timeout on the Anthropic SDK client.
 - Price alert scheduler catches active-alert lookup failures and logs them as warnings.
 - Required final checks before handoff: `./mvnw test`, `./mvnw clean package -DskipTests`, GitHub Actions deploy success.

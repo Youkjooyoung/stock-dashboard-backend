@@ -98,6 +98,13 @@
             <artifactId>jackson-databind</artifactId>
         </dependency>
 
+        <!-- AI 분석: Anthropic 공식 Java SDK (Claude API) -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.14.0</version>
+        </dependency>
+
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>

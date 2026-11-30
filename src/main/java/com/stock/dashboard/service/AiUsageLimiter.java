@@ -21,7 +21,7 @@ public class AiUsageLimiter {
     private final RequestLimiter limiter;
 
     @Autowired
-    public AiUsageLimiter(@Value("${openai.rate-limit.per-hour:20}") int maxPerHour) {
+    public AiUsageLimiter(@Value("${ai.rate-limit.per-hour:20}") int maxPerHour) {
         this(maxPerHour, Clock.systemUTC());
     }
 
