@@ -213,6 +213,8 @@ class UserDaoIntegrationTest {
         // 아직 14일이 안 지났으면 대상이 아니다.
         assertThat(userDao.selectPurgeTargets()).noneMatch(u -> u.getUserId() == userId);
         jdbc.update("UPDATE USERS SET DELETED_AT = NOW() - INTERVAL 15 DAY WHERE USER_ID = ?", userId);
+        // JDBC 로 직접 바꾼 값은 MyBatis 1차 캐시가 모르므로 비운다(안 비우면 앞의 빈 조회 결과를 그대로 돌려준다).
+        sqlSession.clearCache();
         assertThat(userDao.selectPurgeTargets()).anyMatch(u -> u.getUserId() == userId && email.equals(u.getEmail()));
 
         userDao.purgeWatchlist(userId);
