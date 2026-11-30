@@ -52,7 +52,7 @@
     </insert>
 
     <insert id="insertWatchlist">
-        INSERT INTO USER_WATCHLIST (USER_ID, ITEM_ID, ADDED_AT)
+        INSERT IGNORE INTO USER_WATCHLIST (USER_ID, ITEM_ID, ADDED_AT)
         VALUES (#{param1}, #{param2}, NOW())
     </insert>
 
@@ -187,4 +187,35 @@
           AND U.DELETED_AT IS NULL
         LIMIT 1
     </select>
+    <!-- 탈퇴 후 복구 기간(14일, IdentityService.RECOVERY_PERIOD_MS 와 같은 값)이 지난 회원 -->
+    <select id="selectPurgeTargets" resultType="com.stock.dashboard.dto.UserDto">
+        SELECT USER_ID, EMAIL
+        FROM USERS
+        WHERE DELETED_AT IS NOT NULL
+          AND DELETED_AT &lt; NOW() - INTERVAL 14 DAY
+    </select>
+
+    <delete id="purgeWatchlist">
+        DELETE FROM USER_WATCHLIST WHERE USER_ID = #{userId}
+    </delete>
+
+    <delete id="purgePriceAlerts">
+        DELETE FROM PRICE_ALERT WHERE USER_ID = #{userId}
+    </delete>
+
+    <!-- 채팅 내용은 남기되 누가 썼는지(이메일·닉네임)는 지운다 -->
+    <update id="anonymizeChatMessages">
+        UPDATE CHAT_MESSAGE SET USER_EMAIL = NULL, NICKNAME = '탈퇴한 회원' WHERE USER_EMAIL = #{email}
+    </update>
+
+    <!-- 본인인증 1회 사용 기록(IMP_UID)은 재사용 방지용으로 남기고 이메일만 지운다 -->
+    <update id="clearCertificationEmail">
+        UPDATE CERTIFICATION_USE SET USER_EMAIL = NULL WHERE USER_EMAIL = #{email}
+    </update>
+
+    <!-- portfolio, USER_SOCIAL 은 ON DELETE CASCADE 로 함께 지워진다. 탈퇴 처리된 회원만 지운다. -->
+    <delete id="hardDeleteUser">
+        DELETE FROM USERS WHERE USER_ID = #{userId} AND DELETED_AT IS NOT NULL
+    </delete>
+
 </mapper>
