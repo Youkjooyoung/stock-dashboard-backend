@@ -124,4 +124,11 @@
         )
     </select>
 
+    <select id="countPricesByDate" resultType="map">
+        SELECT DATE_FORMAT(TRADE_DATE, '%Y%m%d') AS basDt, COUNT(*) AS cnt
+        FROM STOCK_PRICE
+        WHERE TRADE_DATE &gt;= CURDATE() - INTERVAL #{days} DAY
+        GROUP BY TRADE_DATE
+    </select>
+
 </mapper>

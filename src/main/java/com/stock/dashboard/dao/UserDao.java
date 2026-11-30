@@ -78,4 +78,8 @@ public interface UserDao {
 	void clearCertificationEmail(String email);
 
 	void hardDeleteUser(int userId);
+
+	String findInvestStyle(String email);
+
+	int updateInvestStyle(@Param("email") String email, @Param("investStyle") String investStyle);
 }

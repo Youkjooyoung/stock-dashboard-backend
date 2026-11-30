@@ -39,6 +39,19 @@ public class UserService {
         userDao.insertWatchlist(getUser(email).getUserId(), itemId);
     }
 
+    /** AI 분석에 반영할 투자 성향: SHORT(단기) / LONG(장기) / STABLE(안정형), 없으면 null */
+    public static final java.util.Set<String> INVEST_STYLES = java.util.Set.of("SHORT", "LONG", "STABLE");
+
+    public String getInvestStyle(String email) {
+        return userDao.findInvestStyle(email);
+    }
+
+    public void updateInvestStyle(String email, String investStyle) {
+        if (investStyle != null && !INVEST_STYLES.contains(investStyle))
+            throw new BusinessException("투자 성향은 SHORT, LONG, STABLE 중 하나이거나 비워야 합니다.");
+        userDao.updateInvestStyle(email, investStyle);
+    }
+
     public boolean checkNicknameExists(String nickname) {
         return userDao.checkNicknameExists(nickname) > 0;
     }

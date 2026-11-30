@@ -53,6 +53,20 @@ public class UserController {
         return ResponseEntity.ok(userService.getUserInfo(email));
     }
 
+    @GetMapping("/invest-style")
+    public ResponseEntity<Map<String, String>> getInvestStyle(@AuthenticationPrincipal String email) {
+        String style = userService.getInvestStyle(email);
+        return ResponseEntity.ok(Map.of("investStyle", style == null ? "" : style));
+    }
+
+    @PutMapping("/invest-style")
+    public ResponseEntity<Map<String, String>> updateInvestStyle(
+            @AuthenticationPrincipal String email, @RequestBody Map<String, String> body) {
+        String style = body.get("investStyle");
+        userService.updateInvestStyle(email, style == null || style.isBlank() ? null : style);
+        return ResponseEntity.ok(Map.of("message", "투자 성향을 저장했습니다."));
+    }
+
     @GetMapping("/social")
     public ResponseEntity<List<UserSocialDto>> getSocialLinks(@AuthenticationPrincipal String email) {
         return ResponseEntity.ok(userService.getSocialLinks(email));

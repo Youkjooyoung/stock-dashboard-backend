@@ -16,6 +16,12 @@
 - Local `application.properties` may exist for development, but all secrets must come from environment variables.
 - AI analysis uses the Claude API through the official Anthropic Java SDK (`anthropic-java`) with `ANTHROPIC_API_KEY` and optional `ANTHROPIC_MODEL` (default `claude-opus-5-5`). The SDK owns its HTTP client, timeout and retries; the shared `HttpClient` rule below is for raw HTTP calls.
 
+## Content And Automation APIs
+- Notices: users read `GET /api/notices`; admins write `POST/PUT/DELETE /api/admin/notices`. Automation (RPA) posts with an admin credential and `source: "SYSTEM"`.
+- 1:1 inquiries: users `POST/GET /api/inquiries` (own only, 5 per hour); admins `GET /api/admin/inquiries`, `POST /api/admin/inquiries/{id}/answer`. `AccountPurgeService` deletes a user's inquiries.
+- AI: `GET /api/ai/usage` (used/limit in the last hour); `GET/PUT /api/user/invest-style` (SHORT/LONG/STABLE) is appended to the Claude system prompt.
+- Collection monitor (RPA hook): `GET /api/admin/collect/gaps?days=30` flags weekdays with 0 rows or under 90% of the busiest day; re-collect a day with `POST /api/stock/collect?basDt=`.
+
 ## Coding Rules
 - Use constructor injection with `@RequiredArgsConstructor` and `private final` dependencies.
 - Controllers should return `ResponseEntity<T>` and keep business logic in services.

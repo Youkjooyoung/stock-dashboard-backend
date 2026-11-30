@@ -219,4 +219,13 @@
         DELETE FROM USERS WHERE USER_ID = #{userId} AND DELETED_AT IS NOT NULL
     </delete>
 
+    <!-- AI 분석에 반영하는 투자 성향 -->
+    <select id="findInvestStyle" resultType="string">
+        SELECT INVEST_STYLE FROM USERS WHERE EMAIL = #{param1} AND DELETED_AT IS NULL
+    </select>
+
+    <update id="updateInvestStyle">
+        UPDATE USERS SET INVEST_STYLE = #{investStyle} WHERE EMAIL = #{email} AND DELETED_AT IS NULL
+    </update>
+
 </mapper>

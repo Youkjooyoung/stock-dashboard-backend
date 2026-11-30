@@ -1,0 +1,77 @@
+package com.stock.dashboard.controller;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.stock.dashboard.dto.InquiryDto;
+import com.stock.dashboard.dto.NoticeDto;
+import com.stock.dashboard.service.CollectMonitorService;
+import com.stock.dashboard.service.InquiryService;
+import com.stock.dashboard.service.NoticeService;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 관리자 공지사항 작성·1:1 문의 답변·수집 누락 점검(/api/admin/**, ADMIN 전용).
+ * 자동화(RPA)도 관리자 인증으로 이 API 를 부른다: 공지는 source=SYSTEM 으로 올린다.
+ */
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminContentController {
+
+    private final NoticeService noticeService;
+    private final InquiryService inquiryService;
+    private final CollectMonitorService collectMonitorService;
+
+    @PostMapping("/notices")
+    public ResponseEntity<NoticeDto> createNotice(@AuthenticationPrincipal String email, @RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(noticeService.create(email, str(body, "title"), str(body, "content"),
+                Boolean.TRUE.equals(body.get("pinned")), str(body, "source")));
+    }
+
+    @PutMapping("/notices/{noticeId}")
+    public ResponseEntity<Map<String, String>> updateNotice(@PathVariable long noticeId, @RequestBody Map<String, Object> body) {
+        noticeService.update(noticeId, str(body, "title"), str(body, "content"), Boolean.TRUE.equals(body.get("pinned")));
+        return ResponseEntity.ok(Map.of("message", "공지사항을 수정했습니다."));
+    }
+
+    @DeleteMapping("/notices/{noticeId}")
+    public ResponseEntity<Map<String, String>> deleteNotice(@PathVariable long noticeId) {
+        noticeService.delete(noticeId);
+        return ResponseEntity.ok(Map.of("message", "공지사항을 삭제했습니다."));
+    }
+
+    @GetMapping("/inquiries")
+    public ResponseEntity<List<InquiryDto>> inquiries(@RequestParam(required = false) String status) {
+        return ResponseEntity.ok(inquiryService.all(status));
+    }
+
+    @PostMapping("/inquiries/{inquiryId}/answer")
+    public ResponseEntity<Map<String, String>> answer(@PathVariable long inquiryId, @RequestBody Map<String, String> body) {
+        inquiryService.answer(inquiryId, body.get("answer"));
+        return ResponseEntity.ok(Map.of("message", "답변을 저장했습니다."));
+    }
+
+    @GetMapping("/collect/gaps")
+    public ResponseEntity<List<Map<String, Object>>> collectGaps(@RequestParam(defaultValue = "30") int days) {
+        return ResponseEntity.ok(collectMonitorService.gaps(days));
+    }
+
+    private static String str(Map<String, Object> body, String key) {
+        Object v = body.get(key);
+        return v instanceof String s ? s : null;
+    }
+}

@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.stock.dashboard.dao.InquiryDao;
 import com.stock.dashboard.dao.RefreshTokenDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.UserDto;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class AccountPurgeService {
 
+    private final InquiryDao      inquiryDao;
     private final RefreshTokenDao refreshTokenDao;
     private final S3Service       s3Service;
     private final UserDao         userDao;
@@ -38,6 +40,7 @@ public class AccountPurgeService {
         userDao.purgeWatchlist(user.getUserId());
         userDao.purgePriceAlerts(user.getUserId());
         refreshTokenDao.deleteByUserId(user.getUserId());
+        inquiryDao.deleteByUserId(user.getUserId()); // FK CASCADE 로도 지워지지만 파기 순서를 분명히 한다
         userDao.anonymizeChatMessages(user.getEmail());
         userDao.clearCertificationEmail(user.getEmail());
         userDao.hardDeleteUser(user.getUserId());

@@ -51,7 +51,13 @@ public class AiAnalysisService {
                 : null;
     }
 
-    public String analyze(String prompt) {
+    // 사용자가 정한 투자 성향을 시스템 프롬프트 끝에 한 줄 붙인다.
+    private static final java.util.Map<String, String> STYLE_NOTES = java.util.Map.of(
+            "SHORT", "The user prefers short-term trading (days to weeks). Emphasize short-term momentum, volume and risk.",
+            "LONG", "The user is a long-term investor (years). Emphasize long-term trend and fundamentals over daily moves.",
+            "STABLE", "The user prefers stability and capital preservation. Emphasize downside risk and volatility.");
+
+    public String analyze(String prompt, String investStyle) {
         if (client == null) {
             log.error("ANTHROPIC_API_KEY environment variable is not configured.");
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "AI 분석을 사용할 수 없습니다. 잠시 후 다시 시도해주세요.");
@@ -60,7 +66,9 @@ public class AiAnalysisService {
         MessageCreateParams params = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(MAX_TOKENS)
-                .system(SYSTEM_PROMPT)
+                .system(investStyle != null && STYLE_NOTES.containsKey(investStyle)
+                        ? SYSTEM_PROMPT + STYLE_NOTES.get(investStyle) + System.lineSeparator()
+                        : SYSTEM_PROMPT)
                 .addUserMessage(prompt)
                 .addBeta(FALLBACK_BETA)
                 .fallbacksDefault()
