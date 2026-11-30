@@ -52,7 +52,7 @@ public class EmailService {
             </div>
             """.formatted(verifyUrl);
         int status = callResend(buildPayload(toEmail, "[주식 대시보드] 이메일 인증을 완료해 주세요", html));
-        log.info("[이메일] 인증 메일 발송: {} ({})", toEmail, status);
+        log.info("[이메일] 인증 메일 발송: {} ({})", maskEmail(toEmail), status);
     }
 
     public void sendPasswordResetEmail(String toEmail, String token) throws Exception {
@@ -72,7 +72,7 @@ public class EmailService {
             </div>
             """.formatted(resetUrl);
         int status = callResend(buildPayload(toEmail, "[주식 대시보드] 비밀번호 재설정 안내", html));
-        log.info("[이메일] 비밀번호 재설정 메일 발송: {} ({})", toEmail, status);
+        log.info("[이메일] 비밀번호 재설정 메일 발송: {} ({})", maskEmail(toEmail), status);
     }
 
     public void sendBulkCollectCompleteEmail(String toEmail, int total, String startDate, String endDate) throws Exception {
@@ -87,7 +87,7 @@ public class EmailService {
             </div>
             """.formatted(startDate, endDate, total);
         int status = callResend(buildPayload(toEmail, "[주식 대시보드] 과거 데이터 수집 완료", html));
-        log.info("[이메일] 수집 완료 알림 발송: {} ({})", toEmail, status);
+        log.info("[이메일] 수집 완료 알림 발송: {} ({})", maskEmail(toEmail), status);
     }
 
     public void sendTempPasswordEmail(String toEmail, String tempPassword) throws Exception {
@@ -104,7 +104,7 @@ public class EmailService {
             </div>
             """.formatted(tempPassword);
         int status = callResend(buildPayload(toEmail, "[주식 대시보드] 계정 복구 - 임시 비밀번호 안내", html));
-        log.info("[이메일] 임시 비밀번호 발송: {} ({})", toEmail, status);
+        log.info("[이메일] 임시 비밀번호 발송: {} ({})", maskEmail(toEmail), status);
     }
 
     private String buildPayload(String toEmail, String subject, String html) throws Exception {
@@ -134,5 +134,13 @@ public class EmailService {
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.");
         }
         return status;
+    }
+
+    // 로그에 받는 사람 이메일(개인정보)을 그대로 남기지 않는다. 예) hong@test.com → ho***@test.com
+    static String maskEmail(String email) {
+        if (email == null) return "";
+        int at = email.indexOf('@');
+        if (at < 1) return "***";
+        return email.substring(0, Math.min(2, at)) + "***" + email.substring(at);
     }
 }

@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.StockPriceDto;
+import com.stock.dashboard.exception.BusinessException;
 import com.stock.dashboard.service.StockService;
 
 import lombok.RequiredArgsConstructor;
@@ -35,7 +36,7 @@ public class StockController {
         try {
             return LocalDate.parse(date, DATE_FORMATTER);
         } catch (DateTimeParseException | NullPointerException e) {
-            throw new IllegalArgumentException("날짜는 YYYYMMDD 형식의 실제 날짜여야 합니다.");
+            throw new BusinessException("날짜는 YYYYMMDD 형식의 실제 날짜여야 합니다.");
         }
     }
 
@@ -43,16 +44,16 @@ public class StockController {
         LocalDate start = parseDate(startDate);
         LocalDate end = parseDate(endDate);
         if (start.isAfter(end)) {
-            throw new IllegalArgumentException("시작일은 종료일보다 늦을 수 없습니다.");
+            throw new BusinessException("시작일은 종료일보다 늦을 수 없습니다.");
         }
         if (ChronoUnit.DAYS.between(start, end) > MAX_RANGE_DAYS) {
-            throw new IllegalArgumentException("조회 기간은 최대 10년까지 선택할 수 있습니다.");
+            throw new BusinessException("조회 기간은 최대 10년까지 선택할 수 있습니다.");
         }
     }
 
     private static void validateTicker(String ticker) {
         if (ticker == null || !ticker.matches(TICKER_PATTERN)) {
-            throw new IllegalArgumentException("종목코드 형식이 올바르지 않습니다.");
+            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
         }
     }
 
@@ -83,7 +84,7 @@ public class StockController {
             @RequestParam(defaultValue = "false") boolean skipExisting) {
         validateRange(startDate, endDate);
         if (fromIndex < 0) {
-            throw new IllegalArgumentException("시작 인덱스는 0 이상이어야 합니다.");
+            throw new BusinessException("시작 인덱스는 0 이상이어야 합니다.");
         }
         stockService.collectAllHistory(startDate, endDate, fromIndex, skipExisting);
         String msg = "일괄 수집 시작: " + startDate + "~" + endDate

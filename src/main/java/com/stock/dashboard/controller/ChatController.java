@@ -1,6 +1,8 @@
 package com.stock.dashboard.controller;
 
 import java.security.Principal;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -16,9 +18,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.stock.dashboard.dao.ChatDao;
+import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.ChatMessageDto;
 import com.stock.dashboard.dto.UserDto;
+import com.stock.dashboard.exception.BusinessException;
+import com.stock.dashboard.service.RequestLimiter;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,13 +39,16 @@ public class ChatController {
     private static final String TICKER_PATTERN     = "^[0-9A-Z]{6,12}$";
 
     private final ChatDao               chatDao;
+    private final StockDao              stockDao;
     private final UserDao               userDao;
     private final SimpMessagingTemplate messagingTemplate;
+    // 도배 방지: 사용자마다 10초에 5개까지. 넘으면 조용히 버린다.
+    private final RequestLimiter        sendLimiter = new RequestLimiter(5, Duration.ofSeconds(10), Clock.systemUTC());
 
     @GetMapping("/api/chat/{ticker}")
     public ResponseEntity<List<ChatMessageDto>> getHistory(@PathVariable String ticker) {
         if (!ticker.matches(TICKER_PATTERN)) {
-            throw new IllegalArgumentException("종목코드 형식이 올바르지 않습니다.");
+            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
         }
         return ResponseEntity.ok(chatDao.selectRecentMessages(ticker, HISTORY_LIMIT));
     }
@@ -62,6 +70,9 @@ public class ChatController {
 
         UserDto user = userDao.findByEmail(principal.getName());
         if (user == null) return;
+        if (!sendLimiter.tryAcquire(String.valueOf(user.getUserId()))) return;
+        // 없는 종목코드로 대화방을 만들어 메시지를 쌓지 못하게 한다.
+        if (stockDao.selectItemByTicker(ticker) == null) return;
 
         ChatMessageDto msg = new ChatMessageDto();
         msg.setTicker(ticker);

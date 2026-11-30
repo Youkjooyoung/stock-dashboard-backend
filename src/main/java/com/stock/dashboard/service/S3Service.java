@@ -42,15 +42,18 @@ public class S3Service {
                 .build();
     }
 
-    public String upload(MultipartFile file, String folder) throws IOException {
-        String ext = getExtension(file.getOriginalFilename());
+    /**
+     * 파일을 올리고 주소를 돌려준다. 확장자와 Content-Type 은 호출한 쪽이 파일 내용으로 확인한 값을 쓴다
+     * (클라이언트가 보낸 파일명·Content-Type 을 그대로 쓰면 SVG·HTML 이 이미지인 척 올라갈 수 있다).
+     */
+    public String upload(MultipartFile file, String folder, String ext, String contentType) throws IOException {
         String key = folder + "/" + UUID.randomUUID() + ext;
 
         s3Client.putObject(
                 PutObjectRequest.builder()
                         .bucket(bucket)
                         .key(key)
-                        .contentType(file.getContentType())
+                        .contentType(contentType)
                         .build(),
                 RequestBody.fromInputStream(file.getInputStream(), file.getSize())
         );
@@ -65,10 +68,5 @@ public class S3Service {
                 .bucket(bucket)
                 .key(key)
                 .build());
-    }
-
-    private String getExtension(String filename) {
-        if (filename == null || !filename.contains(".")) return "";
-        return filename.substring(filename.lastIndexOf("."));
     }
 }

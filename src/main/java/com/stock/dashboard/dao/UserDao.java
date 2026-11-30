@@ -65,4 +65,17 @@ public interface UserDao {
 	void updateIdentity(@Param("userId") int userId, @Param("name") String name, @Param("phone") String phone);
 
 	void updateForcePwChange(@Param("userId") int userId, @Param("forcePwChange") String forcePwChange);
+
+	// ── 탈퇴 후 복구 기간(14일)이 지난 회원의 개인정보 파기(AccountPurgeService) ──
+	List<UserDto> selectPurgeTargets();
+
+	void purgeWatchlist(int userId);
+
+	void purgePriceAlerts(int userId);
+
+	void anonymizeChatMessages(String email);
+
+	void clearCertificationEmail(String email);
+
+	void hardDeleteUser(int userId);
 }

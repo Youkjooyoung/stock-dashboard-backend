@@ -105,27 +105,43 @@ public class UserService {
 
     /** 프로필 이미지를 S3 에 올리고, 예전 S3 이미지는 지운다. 새 이미지 주소를 돌려준다. */
     public String updateProfileImage(Long userId, MultipartFile file) throws IOException {
-        validateImageFile(file);
+        ImageType type = validateImageFile(file);
         String currentImageUrl = userDao.findProfileImageUrl(userId);
+        // 새 이미지를 먼저 올리고 DB 를 바꾼 뒤 예전 이미지를 지운다(올리기가 실패해도 예전 이미지가 남도록).
+        String newImageUrl = s3Service.upload(file, "profiles", type.ext(), type.contentType());
+        userDao.updateProfileImageUrl(userId, newImageUrl);
         if (currentImageUrl != null && currentImageUrl.contains("amazonaws.com")) {
             s3Service.delete(currentImageUrl);
         }
-        String newImageUrl = s3Service.upload(file, "profiles");
-        userDao.updateProfileImageUrl(userId, newImageUrl);
         return newImageUrl;
     }
 
-    // 형식은 브라우저가 보낸 Content-Type 만 본다(파일 내용 검사는 고도화 목록 13번).
-    private void validateImageFile(MultipartFile file) {
+    record ImageType(String ext, String contentType) {}
+
+    /**
+     * 파일 앞부분(시그니처)으로 PNG·JPEG·GIF·WEBP 인지 확인한다. 브라우저가 보낸 Content-Type·파일명은 믿지 않는다.
+     * SVG 는 스크립트를 담을 수 있어 받지 않는다.
+     */
+    ImageType validateImageFile(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("이미지 파일이 없습니다.");
-        }
-        String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new BusinessException("이미지 파일만 업로드 가능합니다.");
         }
         if (file.getSize() > MAX_PROFILE_IMAGE_BYTES) {
             throw new BusinessException("파일 크기는 5MB 이하만 가능합니다.");
         }
+        byte[] h;
+        try (var in = file.getInputStream()) {
+            h = in.readNBytes(12);
+        }
+        if (h.length >= 8 && (h[0] & 0xFF) == 0x89 && h[1] == 'P' && h[2] == 'N' && h[3] == 'G')
+            return new ImageType(".png", "image/png");
+        if (h.length >= 3 && (h[0] & 0xFF) == 0xFF && (h[1] & 0xFF) == 0xD8 && (h[2] & 0xFF) == 0xFF)
+            return new ImageType(".jpg", "image/jpeg");
+        if (h.length >= 6 && h[0] == 'G' && h[1] == 'I' && h[2] == 'F' && h[3] == '8')
+            return new ImageType(".gif", "image/gif");
+        if (h.length >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F'
+                && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P')
+            return new ImageType(".webp", "image/webp");
+        throw new BusinessException("PNG·JPG·GIF·WEBP 이미지만 업로드할 수 있습니다.");
     }
 }

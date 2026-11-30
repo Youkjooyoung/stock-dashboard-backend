@@ -85,7 +85,8 @@ public class StockService {
 		return stockDao.selectLatestPrices();
 	}
 
-	@Cacheable(value = "priceByTicker", key = "#ticker")
+	// 없는 종목코드의 빈 결과는 저장하지 않는다(아무 코드나 보내 캐시를 키우지 못하게).
+	@Cacheable(value = "priceByTicker", key = "#ticker", unless = "#result.isEmpty()")
 	public List<StockPriceDto> getPriceByTicker(String ticker) {
 		return stockDao.selectPriceByTicker(ticker);
 	}
@@ -157,30 +158,40 @@ public class StockService {
 			log.warn("[일괄수집] 이미 실행 중");
 			return;
 		}
-		List<StockItemDto> items = stockDao.selectAllItems();
+		// 중간에 예외가 나도 상태가 running 에 갇혀 다시 실행하지 못하는 일이 없게 한다.
+		boolean finished = false;
+		try {
+			List<StockItemDto> items = stockDao.selectAllItems();
 
-		Set<String> collected = skipExisting
-				? new HashSet<>(stockDao.selectCollectedTickers(startDate, endDate))
-				: new HashSet<>();
+			Set<String> collected = skipExisting
+					? new HashSet<>(stockDao.selectCollectedTickers(startDate, endDate))
+					: new HashSet<>();
 
-		if (skipExisting) {
-			log.info("[일괄수집] 기수집 종목 {}개 스킵 예정", collected.size());
-		}
-
-		bulkTotal = items.size();
-		bulkProgress.set(fromIndex);
-		log.info("[일괄수집] 시작 — 총 {}종목, {}~{}, {}번부터, skipExisting={}", bulkTotal, startDate, endDate, fromIndex, skipExisting);
-
-		for (int i = fromIndex; i < items.size(); i++) {
-			StockItemDto item = items.get(i);
-			if (!(skipExisting && collected.contains(item.getTicker()))) {
-				try {
-					collectTickerHistory(item.getTicker(), startDate, endDate);
-				} catch (Exception e) {
-					log.warn("[일괄수집] 실패 - {}: {}", item.getTicker(), e.getMessage());
-				}
+			if (skipExisting) {
+				log.info("[일괄수집] 기수집 종목 {}개 스킵 예정", collected.size());
 			}
-			bulkProgress.incrementAndGet();
+
+			bulkTotal = items.size();
+			bulkProgress.set(fromIndex);
+			log.info("[일괄수집] 시작 — 총 {}종목, {}~{}, {}번부터, skipExisting={}", bulkTotal, startDate, endDate, fromIndex, skipExisting);
+
+			for (int i = fromIndex; i < items.size(); i++) {
+				StockItemDto item = items.get(i);
+				if (!(skipExisting && collected.contains(item.getTicker()))) {
+					try {
+						collectTickerHistory(item.getTicker(), startDate, endDate);
+					} catch (Exception e) {
+						log.warn("[일괄수집] 실패 - {}: {}", item.getTicker(), e.getMessage());
+					}
+				}
+				bulkProgress.incrementAndGet();
+			}
+			finished = true;
+		} finally {
+			if (!finished) {
+				bulkStatus.set("idle");
+				log.error("[일괄수집] 중단됨 — 상태를 idle 로 되돌림");
+			}
 		}
 		bulkStatus.set("done");
 		log.info("[일괄수집] 완료 — {}종목", bulkTotal);

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -60,8 +61,10 @@ public class AdminController {
     }
 
     @PostMapping("/users/{userId}/role")
-    public ResponseEntity<Map<String, String>> updateRole(@PathVariable int userId) {
-        adminService.updateUserRole(userId);
+    public ResponseEntity<Map<String, String>> updateRole(
+            @AuthenticationPrincipal String email,
+            @PathVariable int userId) {
+        adminService.updateUserRole(email, userId);
         return ResponseEntity.ok(Map.of("message", "권한을 변경했습니다."));
     }
 
