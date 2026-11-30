@@ -4,16 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 
-import javax.sql.DataSource;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.apache.ibatis.session.SqlSession;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -173,12 +173,18 @@ class UserDaoIntegrationTest {
     }
 
     @Autowired
-    private DataSource dataSource;
+    private SqlSession sqlSession;
+
+    // MyBatis 테스트 트랜잭션과 같은 커넥션으로 SQL 을 실행한다(끝나면 함께 롤백된다).
+    // new JdbcTemplate(dataSource) 는 다른 커넥션이라 아직 커밋 안 된 회원 행을 보지 못한다.
+    private JdbcTemplate jdbc() {
+        return new JdbcTemplate(new SingleConnectionDataSource(sqlSession.getConnection(), true));
+    }
 
     @Test
     @DisplayName("[V4] 같은 종목을 관심종목에 두 번 넣어도 한 번만 저장된다(INSERT IGNORE + 유니크 키)")
     void insertWatchlist_ignoresDuplicate() {
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        JdbcTemplate jdbc = jdbc();
         String email = "watch-" + UUID.randomUUID() + "@test.com";
         userDao.insertUser(newUser(email, "w" + System.nanoTime() % 100000));
         int userId = userDao.findByEmail(email).getUserId();
@@ -195,7 +201,7 @@ class UserDaoIntegrationTest {
     @Test
     @DisplayName("[개인정보 파기] 복구 기간이 지난 탈퇴 회원은 지워지고, 채팅·본인인증 기록에서 이메일이 사라진다")
     void purge_removesPersonalData() {
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        JdbcTemplate jdbc = jdbc();
         String email = "gone-" + UUID.randomUUID() + "@test.com";
         userDao.insertUser(newUser(email, "g" + System.nanoTime() % 100000));
         int userId = userDao.findByEmail(email).getUserId();
