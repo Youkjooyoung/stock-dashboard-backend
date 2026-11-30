@@ -1,36 +1,35 @@
 package com.stock.dashboard.service;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.anthropic.errors.AnthropicException;
+import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.models.beta.messages.BetaMessage;
+import com.anthropic.models.beta.messages.BetaStopReason;
+import com.anthropic.models.beta.messages.BetaTextBlock;
+import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.stock.dashboard.exception.BusinessException;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** 화면에서 만든 분석 요청 문장을 OpenAI Responses API 로 보내고 답변 글을 돌려준다. */
+/** 화면에서 만든 분석 요청 문장을 Claude API(Anthropic 공식 Java SDK)로 보내고 답변 글을 돌려준다. */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class AiAnalysisService {
 
-    private static final String OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
-    // 답변 생성은 수십 초 걸릴 수 있어 공용 HttpClient 의 기본(10초)보다 길게 기다린다.
+    // 답변 생성은 수십 초 걸릴 수 있다. 프론트의 요청 제한 시간(60초)과 맞춘다.
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
+    private static final long MAX_TOKENS = 16000L;
+    // 안전 분류기가 거절하면 서버가 다른 모델로 한 번 더 답하게 한다(fallbacks: default).
+    private static final String FALLBACK_BETA = "server-side-fallback-2026-07-01";
     private static final String SYSTEM_PROMPT = """
             You are an AI assistant for a Korean stock dashboard.
             Analyze the user's stock or portfolio data in Korean.
@@ -38,74 +37,62 @@ public class AiAnalysisService {
             Do not present the analysis as guaranteed investment advice.
             Always include a brief risk note that market data can change and users should make final decisions themselves.
             """;
+    private static final String FAILED = "AI 분석 요청에 실패했습니다. 잠시 후 다시 시도해주세요.";
 
-    @Value("${openai.api.key:}")
-    private String apiKey;
+    private final AnthropicClient client;
+    private final String model;
 
-    @Value("${openai.model:gpt-5.4-mini}")
-    private String model;
+    public AiAnalysisService(
+            @Value("${anthropic.api.key:}") String apiKey,
+            @Value("${anthropic.model:claude-opus-5-5}") String model) {
+        this.model = model;
+        this.client = StringUtils.hasText(apiKey)
+                ? AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(REQUEST_TIMEOUT).maxRetries(2).build()
+                : null;
+    }
 
-    private final HttpClient   httpClient;
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
-    public String analyze(String prompt) throws Exception {
-        if (!StringUtils.hasText(apiKey)) {
-            log.error("OPENAI_API_KEY environment variable is not configured.");
+    public String analyze(String prompt) {
+        if (client == null) {
+            log.error("ANTHROPIC_API_KEY environment variable is not configured.");
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "AI 분석을 사용할 수 없습니다. 잠시 후 다시 시도해주세요.");
         }
 
-        ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", model);
-        body.put("instructions", SYSTEM_PROMPT);
-        body.put("input", prompt);
-        body.put("max_output_tokens", 1024);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(OPENAI_RESPONSES_URL))
-                .timeout(REQUEST_TIMEOUT)
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body), StandardCharsets.UTF_8))
+        MessageCreateParams params = MessageCreateParams.builder()
+                .model(model)
+                .maxTokens(MAX_TOKENS)
+                .system(SYSTEM_PROMPT)
+                .addUserMessage(prompt)
+                .addBeta(FALLBACK_BETA)
+                .fallbacksDefault()
                 .build();
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-        if (response.statusCode() < 200 || response.statusCode() >= 300) {
-            log.error("OpenAI API error: {} - {}", response.statusCode(), response.body());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI 분석 요청에 실패했습니다. 잠시 후 다시 시도해주세요.");
+        BetaMessage response;
+        try {
+            response = client.beta().messages().create(params);
+        } catch (AnthropicServiceException e) {
+            // 키와 본문은 남기지 않는다. 상태 코드와 오류 종류만 남긴다.
+            log.error("Claude API error: status={} type={}", e.statusCode(), e.errorType().orElse(null));
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, FAILED);
+        } catch (AnthropicException e) {
+            log.error("Claude API call failed: {}", e.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, FAILED);
         }
 
-        String analysis = extractOutputText(response.body());
+        if (response.stopReason().filter(BetaStopReason.REFUSAL::equals).isPresent()) {
+            log.warn("Claude declined the analysis request.");
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "이 요청은 분석할 수 없습니다. 질문을 바꿔 다시 시도해주세요.");
+        }
+
+        String analysis = response.content().stream()
+                .flatMap(block -> block.text().stream())
+                .map(BetaTextBlock::text)
+                .collect(Collectors.joining("\n\n"));
         if (!StringUtils.hasText(analysis)) {
-            log.error("OpenAI API response did not include text output: {}", response.body());
+            log.error("Claude API response did not include text output. stopReason={}", response.stopReason().orElse(null));
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI 분석 결과를 받지 못했습니다. 잠시 후 다시 시도해주세요.");
         }
 
-        log.info("AI analysis completed - responseLength={}", analysis.length());
+        log.info("AI analysis completed - model={} responseLength={}", response.model(), analysis.length());
         return analysis;
-    }
-
-    /**
-     * 응답에서 답변 글만 꺼낸다. output_text 가 있으면 그것을 쓰고,
-     * 없으면 output[].content[] 중 type 이 output_text 인 글을 빈 줄로 이어 붙인다.
-     */
-    private String extractOutputText(String responseBody) throws Exception {
-        JsonNode root = objectMapper.readTree(responseBody);
-
-        String outputText = root.path("output_text").asText();
-        if (StringUtils.hasText(outputText)) {
-            return outputText;
-        }
-
-        List<String> textParts = new ArrayList<>();
-        for (JsonNode output : root.path("output")) {
-            for (JsonNode content : output.path("content")) {
-                String text = content.path("text").asText();
-                if ("output_text".equals(content.path("type").asText()) && StringUtils.hasText(text)) {
-                    textParts.add(text);
-                }
-            }
-        }
-        return String.join("\n\n", textParts);
     }
 }

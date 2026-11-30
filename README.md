@@ -17,7 +17,7 @@
 | 인증·보안 | Spring Security, JWT(Access·Refresh), Kakao·Google OAuth, PortOne 본인인증 |
 | 실시간 | WebSocket(STOMP + SockJS) |
 | 캐시·운영 | Spring Cache(메모리 / Redis 선택), Actuator, Prometheus |
-| 외부 연동 | 공공데이터포털 주식시세, 네이버 뉴스, OpenAI, Resend(메일), AWS S3 |
+| 외부 연동 | 공공데이터포털 주식시세, 네이버 뉴스, Claude API, Resend(메일), AWS S3 |
 | 빌드·배포 | Maven, GitHub Actions, AWS EC2 + nginx |
 
 ---
@@ -31,7 +31,7 @@
 | 관심종목·포트폴리오 | 관심종목 등록, 보유 종목·매수가 관리 |
 | 알림 | 목표가 도달 알림, 관심종목 급등락 알림 (로그인한 본인에게만 실시간 전달) |
 | 종목 채팅 | 종목별 실시간 채팅방 |
-| 뉴스·AI | 종목 관련 뉴스, OpenAI 기반 종목·포트폴리오 분석 |
+| 뉴스·AI | 종목 관련 뉴스, Claude 기반 종목·포트폴리오 분석 |
 | 관리자 | 회원·알림·채팅·종목 현황, 계정 잠금 해제 |
 
 ---
@@ -76,7 +76,7 @@ sql/                 # Flyway 도입 전 수동 마이그레이션 기록 (참�
 | `SERVER_SSL_ENABLED` | 로컬에서 인증서 없이 실행할 때 `false` |
 | `STOCK_SCHEDULER_ENABLED` | 시세 API 키가 없으면 `false` |
 
-OAuth, PortOne, OpenAI, 메일, S3 등은 해당 기능을 쓸 때만 실제 값이 필요합니다. 다만 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`는 비어 있으면 시작할 때 오류가 나므로, 쓰지 않더라도 `dummy` 같은 임의 값을 넣어 둡니다.
+OAuth, PortOne, Claude API, 메일, S3 등은 해당 기능을 쓸 때만 실제 값이 필요합니다. 다만 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`는 비어 있으면 시작할 때 오류가 나므로, 쓰지 않더라도 `dummy` 같은 임의 값을 넣어 둡니다.
 
 ### 3. 실행
 ```bash
@@ -120,7 +120,7 @@ RUN_INTEGRATION_TESTS=true ./mvnw test -Dtest='*IntegrationTest'
 
 ## 보안 원칙
 
-- 비밀값(DB, JWT, OAuth, PortOne, OpenAI, AWS 등)은 저장소에 넣지 않고 서버 환경변수로만 관리합니다.
+- 비밀값(DB, JWT, OAuth, PortOne, Claude API(ANTHROPIC_API_KEY), AWS 등)은 저장소에 넣지 않고 서버 환경변수로만 관리합니다.
 - 주민등록번호는 수집하지 않습니다. 본인 확인은 PortOne 인증 결과로만 합니다.
 - 코드 작성 규칙과 보안 규칙은 [`AGENTS.md`](AGENTS.md)에 정리되어 있습니다.
 
