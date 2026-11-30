@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 
+import javax.sql.DataSource;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
@@ -167,5 +170,69 @@ class UserDaoIntegrationTest {
 
         UserDto verified = userDao.findByEmail(email);
         assertThat(verified.getEmailVerified()).isEqualTo("Y");
+    }
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Test
+    @DisplayName("[V4] 같은 종목을 관심종목에 두 번 넣어도 한 번만 저장된다(INSERT IGNORE + 유니크 키)")
+    void insertWatchlist_ignoresDuplicate() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        String email = "watch-" + UUID.randomUUID() + "@test.com";
+        userDao.insertUser(newUser(email, "w" + System.nanoTime() % 100000));
+        int userId = userDao.findByEmail(email).getUserId();
+        String ticker = "T" + (System.nanoTime() % 100000);
+        jdbc.update("INSERT INTO STOCK_ITEM (TICKER, ITEM_NM) VALUES (?, '테스트종목')", ticker);
+        int itemId = jdbc.queryForObject("SELECT ITEM_ID FROM STOCK_ITEM WHERE TICKER = ?", Integer.class, ticker);
+
+        userDao.insertWatchlist(userId, itemId);
+        userDao.insertWatchlist(userId, itemId);
+
+        assertThat(userDao.selectWatchlist(userId)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("[개인정보 파기] 복구 기간이 지난 탈퇴 회원은 지워지고, 채팅·본인인증 기록에서 이메일이 사라진다")
+    void purge_removesPersonalData() {
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        String email = "gone-" + UUID.randomUUID() + "@test.com";
+        userDao.insertUser(newUser(email, "g" + System.nanoTime() % 100000));
+        int userId = userDao.findByEmail(email).getUserId();
+        jdbc.update("INSERT INTO CHAT_MESSAGE (TICKER, USER_EMAIL, NICKNAME, CONTENT) VALUES ('005930', ?, '닉', '안녕')", email);
+        String impUid = "imp_" + System.nanoTime();
+        jdbc.update("INSERT INTO CERTIFICATION_USE (IMP_UID, USER_EMAIL, PURPOSE) VALUES (?, ?, 'SIGNUP')", impUid, email);
+
+        userDao.softDeleteUser(userId, "테스트 탈퇴");
+        // 아직 14일이 안 지났으면 대상이 아니다.
+        assertThat(userDao.selectPurgeTargets()).noneMatch(u -> u.getUserId() == userId);
+        jdbc.update("UPDATE USERS SET DELETED_AT = NOW() - INTERVAL 15 DAY WHERE USER_ID = ?", userId);
+        assertThat(userDao.selectPurgeTargets()).anyMatch(u -> u.getUserId() == userId && email.equals(u.getEmail()));
+
+        userDao.purgeWatchlist(userId);
+        userDao.purgePriceAlerts(userId);
+        userDao.anonymizeChatMessages(email);
+        userDao.clearCertificationEmail(email);
+        userDao.hardDeleteUser(userId);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS WHERE USER_ID = ?", Integer.class, userId)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM CHAT_MESSAGE WHERE USER_EMAIL = ?", Integer.class, email)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM CERTIFICATION_USE WHERE IMP_UID = ? AND USER_EMAIL IS NULL",
+                Integer.class, impUid)).isEqualTo(1);
+        // 파기 후에는 같은 이메일로 다시 가입할 수 있다.
+        userDao.insertUser(newUser(email, "n" + System.nanoTime() % 100000));
+        assertThat(userDao.checkEmailExists(email)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("[개인정보 파기] 탈퇴하지 않은 회원은 hardDeleteUser 로도 지워지지 않는다")
+    void hardDelete_onlyDeletedUsers() {
+        String email = "alive-" + UUID.randomUUID() + "@test.com";
+        userDao.insertUser(newUser(email, "a" + System.nanoTime() % 100000));
+        int userId = userDao.findByEmail(email).getUserId();
+
+        userDao.hardDeleteUser(userId);
+
+        assertThat(userDao.findByEmail(email)).isNotNull();
     }
 }
