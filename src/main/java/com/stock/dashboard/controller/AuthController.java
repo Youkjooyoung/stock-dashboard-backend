@@ -19,8 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.stock.dashboard.dto.UserLoginRequest;
 import com.stock.dashboard.dto.UserSignupRequest;
 import com.stock.dashboard.exception.BusinessException;
+import com.stock.dashboard.service.AuthService;
+import com.stock.dashboard.service.IdentityService;
 import com.stock.dashboard.service.OAuthLinkStateStore;
-import com.stock.dashboard.service.UserService;
+import com.stock.dashboard.service.SocialLoginService;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -36,34 +38,36 @@ public class AuthController {
     @Value("${google.redirect-uri}") private String googleRedirectUri;
     @Value("${app.base.url}")        private String appBaseUrl;
 
-    private final UserService         userService;
+    private final AuthService         authService;
+    private final IdentityService     identityService;
+    private final SocialLoginService  socialLoginService;
     private final OAuthLinkStateStore linkStateStore;
 
     @PostMapping("/certify")
     public ResponseEntity<Map<String, Object>> certify(@RequestBody Map<String, String> body) throws Exception {
-        return ResponseEntity.ok(userService.verifyCertification(body.get("impUid")));
+        return ResponseEntity.ok(identityService.verifyCertification(body.get("impUid")));
     }
 
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody Map<String, String> body) throws Exception {
-        userService.forgotPassword(body.get("email"));
+        authService.forgotPassword(body.get("email"));
         return ResponseEntity.ok(Map.of("message", "비밀번호 재설정 메일을 발송했습니다."));
     }
 
     @PostMapping("/reset-password")
     public ResponseEntity<Map<String, String>> resetPassword(@RequestBody Map<String, String> body) {
-        userService.resetPassword(body.get("token"), body.get("password"));
+        authService.resetPassword(body.get("token"), body.get("password"));
         return ResponseEntity.ok(Map.of("message", "비밀번호가 변경되었습니다."));
     }
 
     @PostMapping("/check-email")
     public ResponseEntity<Map<String, Boolean>> checkEmail(@RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(Map.of("exists", userService.checkEmailExists(body.get("email"))));
+        return ResponseEntity.ok(Map.of("exists", authService.checkEmailExists(body.get("email"))));
     }
 
     @GetMapping("/google/callback")
     public void googleCallback(@RequestParam String code, HttpServletResponse response) throws Exception {
-        response.sendRedirect(buildOAuthRedirect(userService.googleLogin(code), "google"));
+        response.sendRedirect(buildOAuthRedirect(socialLoginService.googleLogin(code), "google"));
     }
 
     @GetMapping("/google/login")
@@ -76,7 +80,7 @@ public class AuthController {
 
     @GetMapping("/kakao/callback")
     public void kakaoCallback(@RequestParam String code, HttpServletResponse response) throws Exception {
-        response.sendRedirect(buildOAuthRedirect(userService.kakaoLogin(code), "kakao"));
+        response.sendRedirect(buildOAuthRedirect(socialLoginService.kakaoLogin(code), "kakao"));
     }
 
     /**
@@ -109,18 +113,18 @@ public class AuthController {
         if (request == null || !request.email().equals(email)) {
             throw new BusinessException("연동 요청이 만료되었거나 올바르지 않습니다. 다시 시도해주세요.");
         }
-        userService.linkSocial(request.email(), request.provider(), body.get("code"));
+        socialLoginService.linkSocial(request.email(), request.provider(), body.get("code"));
         return ResponseEntity.ok(Map.of("success", true, "provider", request.provider().toLowerCase()));
     }
 
     @GetMapping("/kakao/exchange")
     public ResponseEntity<Map<String, String>> kakaoExchange(@RequestParam String code) throws Exception {
-        return ResponseEntity.ok(userService.kakaoLogin(code));
+        return ResponseEntity.ok(socialLoginService.kakaoLogin(code));
     }
 
     @GetMapping("/google/exchange")
     public ResponseEntity<Map<String, String>> googleExchange(@RequestParam String code) throws Exception {
-        return ResponseEntity.ok(userService.googleLogin(code));
+        return ResponseEntity.ok(socialLoginService.googleLogin(code));
     }
 
     @GetMapping("/kakao/login")
@@ -133,7 +137,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@RequestBody UserLoginRequest req) {
-        Map<String, String> tokens = userService.login(req);
+        Map<String, String> tokens = authService.login(req);
         Map<String, Object> res = new HashMap<>(tokens);
         if ("Y".equals(tokens.get("forcePwChange"))) {
             res.put("forcePwChange", true);
@@ -143,30 +147,30 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<String> logout(@RequestBody Map<String, String> body) {
-        userService.logout(body.get("refreshToken"));
+        authService.logout(body.get("refreshToken"));
         return ResponseEntity.ok("로그아웃 완료");
     }
 
     @PostMapping("/refresh")
     public ResponseEntity<Map<String, String>> refresh(@RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(userService.refresh(body.get("refreshToken")));
+        return ResponseEntity.ok(authService.refresh(body.get("refreshToken")));
     }
 
     @PostMapping("/resend-verify")
     public ResponseEntity<Map<String, String>> resendVerify(@RequestBody Map<String, String> body) throws Exception {
-        userService.resendVerifyEmail(body.get("email"));
+        authService.resendVerifyEmail(body.get("email"));
         return ResponseEntity.ok(Map.of("message", "인증 메일을 재발송했습니다."));
     }
 
     @PostMapping("/signup")
     public ResponseEntity<Map<String, String>> signup(@RequestBody UserSignupRequest dto) throws Exception {
-        userService.signup(dto);
+        authService.signup(dto);
         return ResponseEntity.ok(Map.of("message", "이메일 인증 메일을 발송했습니다."));
     }
 
     @GetMapping("/verify-email")
     public ResponseEntity<Map<String, String>> verifyEmail(@RequestParam String token) {
-        boolean result = userService.verifyEmail(token);
+        boolean result = authService.verifyEmail(token);
         if (!result) return ResponseEntity.badRequest().body(Map.of("message", "유효하지 않은 토큰입니다."));
         return ResponseEntity.ok(Map.of("message", "이메일 인증이 완료되었습니다."));
     }
@@ -175,19 +179,19 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> verifyIdentity(
             @AuthenticationPrincipal String email,
             @RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(userService.verifyIdentityForAction(email, body.get("impUid")));
+        return ResponseEntity.ok(identityService.verifyIdentityForAction(email, body.get("impUid")));
     }
 
     @PostMapping("/recover-account")
     public ResponseEntity<Map<String, String>> recoverAccount(@RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(userService.recoverAccount(
+        return ResponseEntity.ok(identityService.recoverAccount(
             body.get("email"), body.get("name"), body.get("phone")
         ));
     }
 
     @PostMapping("/check-deleted")
     public ResponseEntity<Map<String, Object>> checkDeleted(@RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(userService.checkDeletedAccount(body.get("email")));
+        return ResponseEntity.ok(identityService.checkDeletedAccount(body.get("email")));
     }
 
     private String buildOAuthRedirect(Map<String, String> tokens, String provider) throws Exception {

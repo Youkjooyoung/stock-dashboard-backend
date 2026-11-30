@@ -1,0 +1,210 @@
+package com.stock.dashboard.service;
+
+import java.util.Calendar;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.stock.dashboard.InputValidator;
+import com.stock.dashboard.JwtUtil;
+import com.stock.dashboard.dao.RefreshTokenDao;
+import com.stock.dashboard.dao.UserDao;
+import com.stock.dashboard.dto.RefreshTokenDto;
+import com.stock.dashboard.dto.UserDto;
+import com.stock.dashboard.dto.UserLoginRequest;
+import com.stock.dashboard.dto.UserSignupRequest;
+import com.stock.dashboard.exception.BusinessException;
+
+import lombok.RequiredArgsConstructor;
+
+/** 이메일 가입·로그인·토큰·이메일 인증·비밀번호 찾기. */
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final EmailService          emailService;
+    private final IdentityService       identityService;
+    private final InputValidator        validator;
+    private final JwtUtil               jwtUtil;
+    private final PortoneService        portoneService;
+    private final RefreshTokenDao       refreshTokenDao;
+    private final UserDao               userDao;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    private static final int    MAX_LOGIN_FAILURES = 5;
+    private static final String LOCKED_MESSAGE     = "로그인 시도 횟수 초과로 15분간 로그인이 제한됩니다. 잠시 후 다시 시도해주세요.";
+
+    @Transactional(rollbackFor = Exception.class)
+    public void signup(UserSignupRequest req) throws Exception {
+        validator.validateEmail(req.getEmail());
+        validator.validatePassword(req.getPassword());
+        validator.validateNickname(req.getNickname());
+        validator.validatePhone(req.getPhone());
+
+        if (checkEmailExists(req.getEmail()))
+            throw new IllegalArgumentException("이미 사용 중인 이메일입니다.");
+
+        if (req.getImpUid() == null || req.getImpUid().isBlank())
+            throw new IllegalArgumentException("본인인증이 필요합니다.");
+
+        Map<String, String> certData = portoneService.getCertification(req.getImpUid());
+        // 이름·전화번호는 사용자가 보낸 값이 아니라 본인인증 결과와 같아야 한다.
+        if (!certData.get("name").equals(req.getName())
+                || !IdentityService.normalizePhone(certData.get("phone")).equals(IdentityService.normalizePhone(req.getPhone())))
+            throw new BusinessException("본인인증 정보와 입력한 이름 또는 휴대폰 번호가 다릅니다.");
+        identityService.consumeCertification(req.getImpUid(), req.getEmail(), "SIGNUP");
+
+        UserDto dto = new UserDto();
+        dto.setEmail(req.getEmail());
+        dto.setPassword(passwordEncoder.encode(req.getPassword()));
+        dto.setName(certData.get("name"));
+        dto.setNickname(req.getNickname());
+        dto.setPhone(IdentityService.normalizePhone(certData.get("phone")));
+        dto.setAddress(req.getAddress());
+        dto.setAddressDetail(req.getAddressDetail());
+        dto.setEmailVerifyToken(UUID.randomUUID().toString());
+
+        userDao.insertUser(dto);
+        emailService.sendVerificationEmail(dto.getEmail(), dto.getEmailVerifyToken());
+    }
+
+    public Map<String, String> login(UserLoginRequest req) {
+        if (!"admin".equals(req.getEmail())) {
+            validator.validateEmail(req.getEmail());
+        }
+
+        UserDto user = userDao.findByEmail(req.getEmail());
+        if (user == null)
+            throw new BusinessException("이메일 또는 비밀번호가 틀렸습니다.");
+        ensureNotLocked(user);
+        if (!"Y".equals(user.getEmailVerified()))
+            throw new BusinessException("이메일 인증이 필요합니다.");
+
+        if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
+            userDao.updateLoginFail(req.getEmail());
+            int remaining = MAX_LOGIN_FAILURES - (user.getLoginFailCnt() + 1);
+            if (remaining <= 0) throw new BusinessException(HttpStatus.FORBIDDEN, LOCKED_MESSAGE);
+            throw new BusinessException("비밀번호가 틀렸습니다. 남은 시도: " + remaining + "회");
+        }
+
+        userDao.resetLoginFail(req.getEmail());
+        Map<String, String> tokens = issueTokens(user);
+        if ("Y".equals(user.getForcePwChange())) {
+            tokens.put("forcePwChange", "Y");
+        }
+        return tokens;
+    }
+
+    /**
+     * 잠긴 계정은 LOCKED_UNTIL(마지막 실패 후 15분)이 지나면 자동으로 풀린다.
+     * 예전에는 관리자만 풀 수 있어서, 남의 이메일로 5번 틀리면 그 계정을 영구히 막을 수 있었다.
+     * LOCKED_UNTIL 이 없는 잠금(관리자 처리 대상)은 그대로 막는다.
+     */
+    public void ensureNotLocked(UserDto user) {
+        if (!"Y".equals(user.getAccountLocked())) return;
+        Date until = user.getLockedUntil();
+        if (until == null)
+            throw new BusinessException(HttpStatus.FORBIDDEN, "계정이 잠겼습니다. 관리자에게 문의하세요.");
+        if (new Date().before(until))
+            throw new BusinessException(HttpStatus.FORBIDDEN, LOCKED_MESSAGE);
+        userDao.resetLoginFail(user.getEmail());
+        user.setAccountLocked("N");
+        user.setLoginFailCnt(0);
+        user.setLockedUntil(null);
+    }
+
+    public Map<String, String> refresh(String refreshToken) {
+        if (!jwtUtil.validateRefreshToken(refreshToken))
+            throw new BusinessException("유효하지 않은 Refresh Token입니다.");
+        RefreshTokenDto rtDto = refreshTokenDao.findByToken(refreshToken);
+        if (rtDto == null)
+            throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
+        String email = jwtUtil.getEmailFromRefresh(refreshToken);
+        UserDto user = userDao.findByEmail(email);
+        return Map.of("accessToken",
+            jwtUtil.generateAccessToken(email, user != null ? user.getRole() : "USER"));
+    }
+
+    public void logout(String refreshToken) {
+        if (!jwtUtil.validateRefreshToken(refreshToken)) return;
+        UserDto user = userDao.findByEmail(jwtUtil.getEmailFromRefresh(refreshToken));
+        if (user != null) refreshTokenDao.deleteByUserId(user.getUserId());
+    }
+
+    public void forgotPassword(String email) throws Exception {
+        UserDto user = userDao.findByEmail(email);
+        if (user == null) throw new BusinessException("존재하지 않는 이메일입니다.");
+
+        String token = UUID.randomUUID().toString();
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.HOUR, 1);
+
+        user.setPasswordResetToken(token);
+        user.setPasswordResetExpiry(cal.getTime());
+        userDao.updatePasswordResetToken(user);
+        emailService.sendPasswordResetEmail(email, token);
+    }
+
+    @Transactional
+    public void resetPassword(String token, String newPassword) {
+        validator.validatePassword(newPassword);
+
+        UserDto user = userDao.findByPasswordResetToken(token);
+        if (user == null) throw new BusinessException("유효하지 않은 링크입니다.");
+        if (new Date().after(user.getPasswordResetExpiry()))
+            throw new BusinessException("만료된 링크입니다. 다시 요청해 주세요.");
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userDao.updatePassword(user);
+        userDao.clearPasswordResetToken(user.getUserId());
+    }
+
+    public boolean verifyEmail(String token) {
+        UserDto user = userDao.findByEmailVerifyToken(token);
+        if (user == null) return false;
+        userDao.updateEmailVerified(token);
+        return true;
+    }
+
+    public void resendVerifyEmail(String email) throws Exception {
+        UserDto user = userDao.findByEmail(email);
+        if (user == null) throw new BusinessException("존재하지 않는 이메일입니다.");
+        if ("Y".equals(user.getEmailVerified())) throw new BusinessException("이미 인증된 이메일입니다.");
+        String token = UUID.randomUUID().toString();
+        user.setEmailVerifyToken(token);
+        userDao.updateEmailVerifyToken(user);
+        emailService.sendVerificationEmail(email, token);
+    }
+
+    public boolean checkEmailExists(String email) {
+        return userDao.checkEmailExists(email) > 0;
+    }
+
+    public Map<String, String> issueTokens(UserDto user) {
+        String accessToken  = jwtUtil.generateAccessToken(user.getEmail(), user.getRole());
+        String refreshToken = jwtUtil.generateRefreshToken(user.getEmail());
+
+        refreshTokenDao.deleteByUserId(user.getUserId());
+
+        RefreshTokenDto rtDto = new RefreshTokenDto();
+        rtDto.setUserId(user.getUserId());
+        rtDto.setToken(refreshToken);
+        rtDto.setExpiredAt(jwtUtil.getRefreshExpiredAt());
+        refreshTokenDao.insertRefreshToken(rtDto);
+
+        Map<String, String> tokens = new HashMap<>();
+        tokens.put("accessToken",  accessToken);
+        tokens.put("refreshToken", refreshToken);
+        tokens.put("email",        user.getEmail());
+        tokens.put("userId",       String.valueOf(user.getUserId()));
+        tokens.put("role",         user.getRole() != null ? user.getRole() : "USER");
+        tokens.put("nickname",     user.getNickname() != null ? user.getNickname() : "");
+        return tokens;
+    }
+}
