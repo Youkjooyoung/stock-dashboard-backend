@@ -43,7 +43,7 @@ jobs:
           : "${DEPLOY_KEY:?Missing EC2_SSH_KEY secret}"
 
       - name: Download verified WAR
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: backend-war-${{ github.event.workflow_run.head_sha }}
           path: deploy-artifact
@@ -54,11 +54,13 @@ jobs:
         run: test -s deploy-artifact/stock-dashboard.war
 
       - name: Upload WAR to EC2 staging directory
-        uses: appleboy/scp-action@v1.0.0
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
         with:
           host: ${{ secrets.EC2_BACKEND_HOST }}
           username: ${{ secrets.EC2_BACKEND_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          # 서버 호스트 키 지문(SHA256). 시크릿을 넣으면 중간자(가짜 서버)에게 WAR·명령을 보내지 않는다.
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           source: deploy-artifact/stock-dashboard.war
           target: ~/stock-dashboard-deploy/${{ env.DEPLOY_SHA }}
@@ -67,13 +69,15 @@ jobs:
           command_timeout: 3m
 
       - name: Activate WAR and verify health
-        uses: appleboy/ssh-action@v1.2.5
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           DEPLOY_SHA: ${{ env.DEPLOY_SHA }}
         with:
           host: ${{ secrets.EC2_BACKEND_HOST }}
           username: ${{ secrets.EC2_BACKEND_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          # 서버 호스트 키 지문(SHA256). 시크릿을 넣으면 중간자(가짜 서버)에게 WAR·명령을 보내지 않는다.
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
           port: 22
           timeout: 30s
           command_timeout: 5m
@@ -116,7 +120,18 @@ jobs:
               sudo systemctl daemon-reload
             fi
 
-            install -m 0644 "$incoming_war" "${target_war}.next"
+            # WAR 안에 TLS 개인키(키스토어)가 들어 있으므로 서비스 사용자만 읽게 한다.
+            # 서비스가 배포 사용자나 root 로 돌 때만 0600 으로 좁힌다(다른 사용자면 못 읽어 서비스가 안 뜬다).
+            svc_user="$(systemctl show -p User --value stock-dashboard 2>/dev/null || true)"
+            if [ -z "$svc_user" ] || [ "$svc_user" = "root" ] || [ "$svc_user" = "$(id -un)" ]; then
+              war_mode=0600
+            else
+              war_mode=0644
+              echo "::warning::stock-dashboard runs as $svc_user; keeping WAR readable (0644)."
+            fi
+            chmod "$war_mode" "$rollback_war" 2>/dev/null || true
+
+            install -m "$war_mode" "$incoming_war" "${target_war}.next"
             mv -f "${target_war}.next" "$target_war"
             sudo systemctl restart stock-dashboard
 
@@ -141,7 +156,7 @@ jobs:
             sudo journalctl -u stock-dashboard -n 80 --no-pager || true
 
             if [ -s "$rollback_war" ]; then
-              install -m 0644 "$rollback_war" "${target_war}.next"
+              install -m "$war_mode" "$rollback_war" "${target_war}.next"
               mv -f "${target_war}.next" "$target_war"
               sudo systemctl restart stock-dashboard
 
