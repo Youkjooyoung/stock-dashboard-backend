@@ -68,7 +68,7 @@ class AuthCertifyIntegrationTest {
                 .andExpect(jsonPath("$.existingMaskedEmail").value("ho***@naver.com"))
                 .andExpect(jsonPath("$.name").value(CERT_NAME))
                 .andExpect(jsonPath("$.phone").value(CERT_PHONE))
-                .andExpect(jsonPath("$.birth").value(CERT_BIRTH))
+                .andExpect(jsonPath("$.birth").doesNotExist())
                 .andExpect(jsonPath("$.userId").doesNotExist())
                 .andExpect(content().string(Matchers.not(Matchers.containsString("hong.gildong@naver.com"))));
     }
@@ -121,7 +121,7 @@ class AuthCertifyIntegrationTest {
                 .andExpect(jsonPath("$.existingMaskedEmail").doesNotExist())
                 .andExpect(jsonPath("$.name").value(CERT_NAME))
                 .andExpect(jsonPath("$.phone").value(CERT_PHONE))
-                .andExpect(jsonPath("$.birth").value(CERT_BIRTH));
+                .andExpect(jsonPath("$.birth").doesNotExist());
     }
 
     @Test

@@ -2,11 +2,6 @@ package com.stock.dashboard.service;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,11 +18,7 @@ import com.stock.dashboard.exception.BusinessException;
 @Component
 public class AiUsageLimiter {
 
-    private static final Duration WINDOW = Duration.ofHours(1);
-
-    private final int   maxPerHour;
-    private final Clock clock;
-    private final Map<String, Deque<Instant>> usage = new ConcurrentHashMap<>();
+    private final RequestLimiter limiter;
 
     @Autowired
     public AiUsageLimiter(@Value("${openai.rate-limit.per-hour:20}") int maxPerHour) {
@@ -35,23 +26,13 @@ public class AiUsageLimiter {
     }
 
     AiUsageLimiter(int maxPerHour, Clock clock) {
-        this.maxPerHour = maxPerHour;
-        this.clock = clock;
+        this.limiter = new RequestLimiter(maxPerHour, Duration.ofHours(1), clock);
     }
 
     public void acquire(String userKey) {
-        Instant now = clock.instant();
-        Instant windowStart = now.minus(WINDOW);
-        Deque<Instant> calls = usage.computeIfAbsent(userKey, k -> new ArrayDeque<>());
-        synchronized (calls) {
-            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
-                calls.pollFirst();
-            }
-            if (calls.size() >= maxPerHour) {
-                throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,
-                        "AI 분석은 1시간에 " + maxPerHour + "회까지 사용할 수 있습니다. 잠시 후 다시 시도해주세요.");
-            }
-            calls.addLast(now);
+        if (!limiter.tryAcquire(userKey)) {
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,
+                    "AI 분석은 1시간에 " + limiter.max() + "회까지 사용할 수 있습니다. 잠시 후 다시 시도해주세요.");
         }
     }
 }

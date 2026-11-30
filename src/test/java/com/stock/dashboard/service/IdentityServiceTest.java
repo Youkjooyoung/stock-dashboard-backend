@@ -164,6 +164,8 @@ class IdentityServiceTest {
 
             verify(userDao).updatePassword(user);
             verify(userDao, never()).updateForcePwChange(anyInt(), anyString());
+            // [보안] 비밀번호를 바꾸면 기존 리프레시 토큰을 모두 끊는다
+            verify(refreshTokenDao).deleteByUserId(1);
         }
 
         @Test
@@ -178,47 +180,79 @@ class IdentityServiceTest {
     @DisplayName("recoverAccount()")
     class RecoverAccountTest {
 
+        private Map<String, String> cert(String name, String phone) {
+            return Map.of("name", name, "phone", phone, "birth", "1990-01-01");
+        }
+
+        private UserDto deletedUser(long deletedAgoMs) {
+            UserDto deleted = activeUser("me@test.com", "P@ssw0rd!");
+            deleted.setDeletedAt(new Date(System.currentTimeMillis() - deletedAgoMs));
+            return deleted;
+        }
+
         @Test
         @DisplayName("복구 가능 계정 없음 → 예외")
         void recover_noDeletedAccount() {
             when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(null);
 
-            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "홍길동", "01012345678"))
+            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "imp_1"))
                     .hasMessageContaining("복구 가능한 계정");
         }
 
         @Test
         @DisplayName("2주 경과한 계정은 복구 불가")
         void recover_expired() {
-            UserDto deleted = activeUser("me@test.com", "P@ssw0rd!");
-            deleted.setDeletedAt(new Date(System.currentTimeMillis() - 15L * 24 * 60 * 60 * 1000));
-            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deleted);
+            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(15L * 24 * 60 * 60 * 1000));
 
-            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "홍길동", "01012345678"))
+            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "imp_1"))
                     .hasMessageContaining("복구 기간");
         }
 
         @Test
-        @DisplayName("이름/전화 불일치 시 복구 거부")
-        void recover_wrongIdentity() {
-            UserDto deleted = activeUser("me@test.com", "P@ssw0rd!");
-            deleted.setDeletedAt(new Date(System.currentTimeMillis() - 1000L));
-            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deleted);
+        @DisplayName("[보안] 본인인증 없이(impUid 없음) 복구할 수 없다")
+        void recover_requiresCertification() {
+            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(1000L));
 
-            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "가짜이름", "01012345678"))
-                    .hasMessageContaining("탈퇴 계정 정보와 일치");
+            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", null))
+                    .hasMessageContaining("본인인증 정보가 없습니다");
+            verify(userDao, never()).restoreUser(anyInt());
         }
 
         @Test
-        @DisplayName("정상 복구 시 임시 비밀번호 저장 + restore + forcePwChange=Y + 이메일 발송")
-        void recover_success() throws Exception {
-            UserDto deleted = activeUser("me@test.com", "P@ssw0rd!");
-            deleted.setDeletedAt(new Date(System.currentTimeMillis() - 1000L));
-            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deleted);
+        @DisplayName("[보안] 본인인증 결과가 탈퇴 계정의 이름·전화번호와 다르면 복구 거부")
+        void recover_wrongIdentity() throws Exception {
+            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(1000L));
+            when(portoneService.getCertification("imp_1")).thenReturn(cert("김철수", "01012345678"));
 
-            Map<String, String> res = identityService.recoverAccount("me@test.com", "홍길동", "01012345678");
+            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "imp_1"))
+                    .hasMessageContaining("탈퇴 계정 정보와 일치");
+            verify(userDao, never()).restoreUser(anyInt());
+        }
+
+        @Test
+        @DisplayName("[보안] 이미 사용한 본인인증으로는 복구할 수 없다")
+        void recover_rejectsReusedCertification() throws Exception {
+            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(1000L));
+            when(portoneService.getCertification("imp_1")).thenReturn(cert("홍길동", "01012345678"));
+            when(certificationUseDao.insertUse("imp_1", "me@test.com", "RECOVER"))
+                    .thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
+
+            assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "imp_1"))
+                    .hasMessageContaining("이미 사용된 본인인증");
+            verify(userDao, never()).restoreUser(anyInt());
+        }
+
+        @Test
+        @DisplayName("정상 복구 시 본인인증 소비 + 임시 비밀번호 저장 + restore + forcePwChange=Y + 이메일 발송")
+        void recover_success() throws Exception {
+            UserDto deleted = deletedUser(1000L);
+            when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deleted);
+            when(portoneService.getCertification("imp_1")).thenReturn(cert("홍길동", "010-1234-5678"));
+
+            Map<String, String> res = identityService.recoverAccount("me@test.com", "imp_1");
 
             assertThat(res.get("message")).contains("복구");
+            verify(certificationUseDao).insertUse("imp_1", "me@test.com", "RECOVER");
             verify(userDao).updatePassword(deleted);
             verify(userDao).restoreUser(1);
             verify(userDao).updateForcePwChange(1, "Y");
@@ -312,8 +346,8 @@ class IdentityServiceTest {
         }
 
         @Test
-        @DisplayName("기존 응답 필드(name/phone/birth) 보존")
-        void verify_basicFieldsPreserved() throws Exception {
+        @DisplayName("[보안] 가입 화면에 필요한 이름·전화번호만 돌려주고 생년월일은 보내지 않는다")
+        void verify_returnsOnlyNeededFields() throws Exception {
             when(portoneService.getCertification("imp_6")).thenReturn(certResult());
             when(userDao.findActiveMemberByIdentity(anyString(), anyString())).thenReturn(null);
 
@@ -321,7 +355,7 @@ class IdentityServiceTest {
 
             assertThat(res.get("name")).isEqualTo("홍길동");
             assertThat(res.get("phone")).isEqualTo("010-1234-5678");
-            assertThat(res.get("birth")).isEqualTo("1990-01-01");
+            assertThat(res).doesNotContainKey("birth");
         }
     }
 

@@ -61,10 +61,13 @@ public class IdentityService {
      */
     public Map<String, Object> verifyCertification(String impUid) throws Exception {
         Map<String, String> cert = portoneService.getCertification(impUid);
-        Map<String, Object> res = new HashMap<>(cert);
-
         String name  = cert.get("name");
         String phoneNormalized = normalizePhone(cert.get("phone"));
+
+        // 가입 화면에 필요한 이름·전화번호만 돌려준다(생년월일 등은 보내지 않는다).
+        Map<String, Object> res = new HashMap<>();
+        res.put("name", name);
+        res.put("phone", cert.get("phone"));
 
         UserIdentityResultDto found =
             (name != null && !name.isBlank() && !phoneNormalized.isBlank())
@@ -90,6 +93,8 @@ public class IdentityService {
         UserDto user = getVerifiedUser(email, verifyToken);
         user.setPassword(passwordEncoder.encode(newPassword));
         userDao.updatePassword(user);
+        // 비밀번호를 바꾸면 다른 기기의 로그인(리프레시 토큰)을 끊는다. 이 기기는 다시 로그인한다.
+        refreshTokenDao.deleteByUserId(user.getUserId());
         if ("Y".equals(user.getForcePwChange())) {
             userDao.updateForcePwChange(user.getUserId(), "N");
         }
@@ -111,17 +116,7 @@ public class IdentityService {
     @Transactional
     public Map<String, String> verifyIdentityForAction(String email, String impUid) {
         UserDto user = userService.getUser(email);
-        if (impUid == null || impUid.isBlank()) throw new BusinessException("본인인증 정보가 없습니다.");
-
-        Map<String, String> certData;
-        try {
-            certData = portoneService.getCertification(impUid);
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error("[본인인증] PortOne 인증 조회 실패: {}", e.getMessage(), e);
-            throw new BusinessException("본인인증 정보 확인에 실패했습니다.");
-        }
+        Map<String, String> certData = fetchCertification(impUid);
 
         // PortoneService 가 "완료된 인증 + 이름·전화번호 있음"을 보장한다.
         String certName  = certData.get("name");
@@ -147,11 +142,12 @@ public class IdentityService {
     }
 
     /**
-     * 탈퇴 14일 이내 계정 복구. 본인 이름·전화번호가 맞으면 계정을 되살리고
+     * 탈퇴 14일 이내 계정 복구. 휴대폰 본인인증(PortOne) 결과가 탈퇴 계정의 이름·전화번호와 같으면 계정을 되살리고
      * 임시 비밀번호를 메일로 보낸 뒤, 다음 로그인 때 비밀번호를 바꾸도록 표시한다.
+     * 요청에 담긴 이름·전화번호는 믿지 않는다(남의 정보를 알면 그 사람 계정을 되살릴 수 있었다).
      */
     @Transactional
-    public Map<String, String> recoverAccount(String email, String name, String phone) {
+    public Map<String, String> recoverAccount(String email, String impUid) {
         UserDto deletedUser = userDao.findByEmailIncludeDeleted(email);
         if (deletedUser == null || deletedUser.getDeletedAt() == null) {
             throw new BusinessException("복구 가능한 계정이 없습니다.");
@@ -159,11 +155,12 @@ public class IdentityService {
         if (!isWithinRecoveryPeriod(deletedUser)) {
             throw new BusinessException("복구 기간(2주)이 만료된 계정입니다.");
         }
-        if (name == null || phone == null
-                || !name.equals(deletedUser.getName())
-                || !normalizePhone(phone).equals(normalizePhone(deletedUser.getPhone()))) {
+        Map<String, String> cert = fetchCertification(impUid);
+        if (!cert.get("name").equals(deletedUser.getName())
+                || !normalizePhone(cert.get("phone")).equals(normalizePhone(deletedUser.getPhone()))) {
             throw new BusinessException("본인인증 정보가 탈퇴 계정 정보와 일치하지 않습니다.");
         }
+        consumeCertification(impUid, email, "RECOVER");
         String tempPassword = generateTempPassword();
         deletedUser.setPassword(passwordEncoder.encode(tempPassword));
         userDao.updatePassword(deletedUser);
@@ -183,6 +180,19 @@ public class IdentityService {
         UserDto user = userDao.findByEmailIncludeDeleted(email);
         boolean recoverable = user != null && user.getDeletedAt() != null && isWithinRecoveryPeriod(user);
         return Map.of("deleted", recoverable, "recoverable", recoverable);
+    }
+
+    // PortOne 인증 결과 조회. 완료된 인증이고 이름·전화번호가 있음을 PortoneService 가 보장한다.
+    private Map<String, String> fetchCertification(String impUid) {
+        if (impUid == null || impUid.isBlank()) throw new BusinessException("본인인증 정보가 없습니다.");
+        try {
+            return portoneService.getCertification(impUid);
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("[본인인증] PortOne 인증 조회 실패: {}", e.getMessage(), e);
+            throw new BusinessException("본인인증 정보 확인에 실패했습니다.");
+        }
     }
 
     private static boolean isWithinRecoveryPeriod(UserDto deletedUser) {

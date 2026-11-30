@@ -269,4 +269,79 @@ class AuthServiceTest {
             verify(userDao).updateLoginFail("me@test.com");
         }
     }
+
+    @Nested
+    @DisplayName("[보안] 리프레시 토큰 교체·무효화, 메일 발송 제한")
+    class TokenAndMailTest {
+
+        @Test
+        @DisplayName("refresh 는 새 리프레시 토큰을 발급하고 DB 의 예전 토큰을 바꾼다(rotation)")
+        void refresh_rotatesRefreshToken() {
+            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
+            when(jwtUtil.validateRefreshToken("old-r")).thenReturn(true);
+            when(refreshTokenDao.findByToken("old-r")).thenReturn(new com.stock.dashboard.dto.RefreshTokenDto());
+            when(jwtUtil.getEmailFromRefresh("old-r")).thenReturn("me@test.com");
+            when(userDao.findByEmail("me@test.com")).thenReturn(user);
+            when(jwtUtil.generateAccessToken("me@test.com", "USER")).thenReturn("new-a");
+            when(jwtUtil.generateRefreshToken("me@test.com")).thenReturn("new-r");
+
+            Map<String, String> res = authService.refresh("old-r");
+
+            assertThat(res).containsEntry("accessToken", "new-a").containsEntry("refreshToken", "new-r");
+            verify(refreshTokenDao).deleteByUserId(1);
+            verify(refreshTokenDao).insertRefreshToken(any());
+        }
+
+        @Test
+        @DisplayName("DB 에 없는(이미 교체된) 리프레시 토큰은 거부한다")
+        void refresh_rejectsReplacedToken() {
+            when(jwtUtil.validateRefreshToken("used-r")).thenReturn(true);
+            when(refreshTokenDao.findByToken("used-r")).thenReturn(null);
+
+            assertThatThrownBy(() -> authService.refresh("used-r")).hasMessageContaining("Refresh Token");
+            verify(jwtUtil, never()).generateRefreshToken(anyString());
+        }
+
+        @Test
+        @DisplayName("비밀번호를 재설정하면 기존 리프레시 토큰을 모두 끊는다")
+        void resetPassword_revokesRefreshTokens() {
+            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
+            user.setPasswordResetExpiry(new Date(System.currentTimeMillis() + 60_000));
+            when(userDao.findByPasswordResetToken("t")).thenReturn(user);
+
+            authService.resetPassword("t", "NewPass@1");
+
+            verify(refreshTokenDao).deleteByUserId(1);
+        }
+
+        @Test
+        @DisplayName("없는 이메일로 비밀번호 재설정을 요청해도 오류 없이 끝나고 메일을 보내지 않는다(가입 여부 숨김)")
+        void forgotPassword_unknownEmailIsSilent() throws Exception {
+            when(userDao.findByEmail("nobody@test.com")).thenReturn(null);
+
+            authService.forgotPassword("nobody@test.com");
+
+            verify(emailService, never()).sendPasswordResetEmail(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("같은 회원에게는 1시간에 3통까지만 보낸다(메일 폭탄 방지)")
+        void forgotPassword_limitsPerUser() throws Exception {
+            when(userDao.findByEmail("me@test.com")).thenReturn(activeUser("me@test.com", "P@ssw0rd!"));
+
+            for (int i = 0; i < 5; i++) authService.forgotPassword("me@test.com");
+
+            verify(emailService, times(3)).sendPasswordResetEmail(eq("me@test.com"), anyString());
+        }
+
+        @Test
+        @DisplayName("이미 인증된 이메일에 인증 메일 재발송을 요청해도 오류 없이 끝나고 메일을 보내지 않는다")
+        void resendVerify_verifiedIsSilent() throws Exception {
+            when(userDao.findByEmail("me@test.com")).thenReturn(activeUser("me@test.com", "P@ssw0rd!"));
+
+            authService.resendVerifyEmail("me@test.com");
+
+            verify(emailService, never()).sendVerificationEmail(anyString(), anyString());
+        }
+    }
 }

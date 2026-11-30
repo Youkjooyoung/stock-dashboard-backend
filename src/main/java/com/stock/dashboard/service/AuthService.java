@@ -1,5 +1,7 @@
 package com.stock.dashboard.service;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
@@ -22,8 +24,10 @@ import com.stock.dashboard.dto.UserSignupRequest;
 import com.stock.dashboard.exception.BusinessException;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** 이메일 가입·로그인·토큰·이메일 인증·비밀번호 찾기. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -36,6 +40,8 @@ public class AuthService {
     private final RefreshTokenDao       refreshTokenDao;
     private final UserDao               userDao;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    // 비밀번호 재설정·인증 메일은 회원마다 1시간에 3통까지(합쳐서) 보낸다.
+    private final RequestLimiter        mailLimiter = new RequestLimiter(3, Duration.ofHours(1), Clock.systemUTC());
 
     private static final int    MAX_LOGIN_FAILURES = 5;
     private static final String LOCKED_MESSAGE     = "로그인 시도 횟수 초과로 15분간 로그인이 제한됩니다. 잠시 후 다시 시도해주세요.";
@@ -126,17 +132,24 @@ public class AuthService {
         user.setLockedUntil(null);
     }
 
-    /** 리프레시 토큰으로 새 액세스 토큰을 발급한다. 서명이 맞아도 DB 에 저장된 토큰(마지막 로그인)이어야 한다. */
+    /**
+     * 리프레시 토큰으로 새 액세스 토큰과 새 리프레시 토큰을 발급한다(rotation).
+     * 서명이 맞아도 DB 에 저장된 토큰이어야 하고, 쓴 토큰은 바로 무효가 된다.
+     * 그래서 훔친 리프레시 토큰은 주인이 한 번 갱신하면 더는 쓸 수 없다.
+     */
+    @Transactional
     public Map<String, String> refresh(String refreshToken) {
         if (!jwtUtil.validateRefreshToken(refreshToken))
             throw new BusinessException("유효하지 않은 Refresh Token입니다.");
         RefreshTokenDto rtDto = refreshTokenDao.findByToken(refreshToken);
         if (rtDto == null)
             throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
-        String email = jwtUtil.getEmailFromRefresh(refreshToken);
-        UserDto user = userDao.findByEmail(email);
-        return Map.of("accessToken",
-            jwtUtil.generateAccessToken(email, user != null ? user.getRole() : "USER"));
+        UserDto user = userDao.findByEmail(jwtUtil.getEmailFromRefresh(refreshToken));
+        if (user == null)
+            throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
+        return Map.of(
+            "accessToken",  jwtUtil.generateAccessToken(user.getEmail(), user.getRole()),
+            "refreshToken", replaceRefreshToken(user));
     }
 
     public void logout(String refreshToken) {
@@ -145,10 +158,13 @@ public class AuthService {
         if (user != null) refreshTokenDao.deleteByUserId(user.getUserId());
     }
 
-    /** 비밀번호 재설정 메일을 보낸다. 링크의 토큰은 1시간 동안 유효하다. */
+    /**
+     * 비밀번호 재설정 메일을 보낸다. 링크의 토큰은 1시간 동안 유효하다.
+     * 가입 여부를 알려주지 않도록 없는 이메일이거나 발송 한도를 넘어도 조용히 끝낸다(응답은 항상 같다).
+     */
     public void forgotPassword(String email) throws Exception {
         UserDto user = userDao.findByEmail(email);
-        if (user == null) throw new BusinessException("존재하지 않는 이메일입니다.");
+        if (user == null || !acquireMailQuota(user)) return;
 
         String token = UUID.randomUUID().toString();
         Calendar cal = Calendar.getInstance();
@@ -172,6 +188,8 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(newPassword));
         userDao.updatePassword(user);
         userDao.clearPasswordResetToken(user.getUserId());
+        // 비밀번호를 재설정하면 기존 로그인(리프레시 토큰)을 모두 끊는다.
+        refreshTokenDao.deleteByUserId(user.getUserId());
     }
 
     public boolean verifyEmail(String token) {
@@ -181,10 +199,10 @@ public class AuthService {
         return true;
     }
 
+    /** 인증 메일을 다시 보낸다. forgotPassword 와 같은 이유로 보낼 수 없는 경우에도 조용히 끝낸다. */
     public void resendVerifyEmail(String email) throws Exception {
         UserDto user = userDao.findByEmail(email);
-        if (user == null) throw new BusinessException("존재하지 않는 이메일입니다.");
-        if ("Y".equals(user.getEmailVerified())) throw new BusinessException("이미 인증된 이메일입니다.");
+        if (user == null || "Y".equals(user.getEmailVerified()) || !acquireMailQuota(user)) return;
         String token = UUID.randomUUID().toString();
         user.setEmailVerifyToken(token);
         userDao.updateEmailVerifyToken(user);
@@ -195,18 +213,17 @@ public class AuthService {
         return userDao.checkEmailExists(email) > 0;
     }
 
+    // 메일 폭탄·발송 비용을 막는 회원별 한도. 키는 회원 ID 라 개수가 회원 수로 정해진다.
+    private boolean acquireMailQuota(UserDto user) {
+        if (mailLimiter.tryAcquire(String.valueOf(user.getUserId()))) return true;
+        log.warn("[메일] 회원별 발송 한도 초과: userId={}", user.getUserId());
+        return false;
+    }
+
     // 로그인 성공 시 토큰 발급. 리프레시 토큰은 사용자당 하나만 DB 에 두어, 새로 로그인하면 예전 기기의 토큰은 무효가 된다.
     public Map<String, String> issueTokens(UserDto user) {
         String accessToken  = jwtUtil.generateAccessToken(user.getEmail(), user.getRole());
-        String refreshToken = jwtUtil.generateRefreshToken(user.getEmail());
-
-        refreshTokenDao.deleteByUserId(user.getUserId());
-
-        RefreshTokenDto rtDto = new RefreshTokenDto();
-        rtDto.setUserId(user.getUserId());
-        rtDto.setToken(refreshToken);
-        rtDto.setExpiredAt(jwtUtil.getRefreshExpiredAt());
-        refreshTokenDao.insertRefreshToken(rtDto);
+        String refreshToken = replaceRefreshToken(user);
 
         Map<String, String> tokens = new HashMap<>();
         tokens.put("accessToken",  accessToken);
@@ -216,5 +233,18 @@ public class AuthService {
         tokens.put("role",         user.getRole() != null ? user.getRole() : "USER");
         tokens.put("nickname",     user.getNickname() != null ? user.getNickname() : "");
         return tokens;
+    }
+
+    // 사용자의 리프레시 토큰을 새로 만들어 DB 의 것을 바꾼다. 사용자당 하나만 두므로 예전 토큰은 무효가 된다.
+    private String replaceRefreshToken(UserDto user) {
+        String refreshToken = jwtUtil.generateRefreshToken(user.getEmail());
+        refreshTokenDao.deleteByUserId(user.getUserId());
+
+        RefreshTokenDto rtDto = new RefreshTokenDto();
+        rtDto.setUserId(user.getUserId());
+        rtDto.setToken(refreshToken);
+        rtDto.setExpiredAt(jwtUtil.getRefreshExpiredAt());
+        refreshTokenDao.insertRefreshToken(rtDto);
+        return refreshToken;
     }
 }
