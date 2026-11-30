@@ -2,13 +2,17 @@ package com.stock.dashboard.controller;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -123,13 +127,13 @@ public class AuthController {
     }
 
     @GetMapping("/kakao/exchange")
-    public ResponseEntity<Map<String, String>> kakaoExchange(@RequestParam String code) throws Exception {
-        return ResponseEntity.ok(socialLoginService.kakaoLogin(code));
+    public ResponseEntity<Map<String, Object>> kakaoExchange(@RequestParam String code) throws Exception {
+        return withRefreshCookie(socialLoginService.kakaoLogin(code));
     }
 
     @GetMapping("/google/exchange")
-    public ResponseEntity<Map<String, String>> googleExchange(@RequestParam String code) throws Exception {
-        return ResponseEntity.ok(socialLoginService.googleLogin(code));
+    public ResponseEntity<Map<String, Object>> googleExchange(@RequestParam String code) throws Exception {
+        return withRefreshCookie(socialLoginService.googleLogin(code));
     }
 
     @GetMapping("/kakao/login")
@@ -155,18 +159,52 @@ public class AuthController {
         if ("Y".equals(tokens.get("forcePwChange"))) {
             res.put("forcePwChange", true);
         }
-        return ResponseEntity.ok(res);
+        return withRefreshCookie(res);
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<String> logout(@RequestBody Map<String, String> body) {
-        authService.logout(body.get("refreshToken"));
-        return ResponseEntity.ok("로그아웃 완료");
+    public ResponseEntity<String> logout(
+            @CookieValue(name = REFRESH_COOKIE, required = false) String cookieToken,
+            @RequestBody(required = false) Map<String, String> body) {
+        authService.logout(refreshTokenOf(cookieToken, body));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString())
+                .body("로그아웃 완료");
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<Map<String, String>> refresh(@RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(authService.refresh(body.get("refreshToken")));
+    public ResponseEntity<Map<String, Object>> refresh(
+            @CookieValue(name = REFRESH_COOKIE, required = false) String cookieToken,
+            @RequestBody(required = false) Map<String, String> body) {
+        return withRefreshCookie(authService.refresh(refreshTokenOf(cookieToken, body)));
+    }
+
+    // ── 리프레시 토큰은 HttpOnly 쿠키로만 주고받는다 ─────────────────────────
+    // 자바스크립트가 읽을 수 없어 XSS 가 나도 빼갈 수 없다. Path 를 /api/auth 로 좁혀 갱신·로그아웃 요청에만 실린다.
+    // SameSite=Strict 라 다른 사이트에서 이 쿠키로 갱신을 요청할 수 없다(jyyouk.store → api.jyyouk.store 는 같은 사이트).
+    static final String   REFRESH_COOKIE     = "refresh_token";
+    private static final Duration REFRESH_COOKIE_AGE = Duration.ofDays(7);   // JwtUtil 리프레시 토큰 만료와 같다
+
+    private static ResponseCookie refreshCookie(String value, Duration maxAge) {
+        return ResponseCookie.from(REFRESH_COOKIE, value)
+                .httpOnly(true).secure(true).sameSite("Strict").path("/api/auth").maxAge(maxAge).build();
+    }
+
+    // 응답 본문에서 refreshToken 을 빼고 쿠키로 보낸다.
+    private static ResponseEntity<Map<String, Object>> withRefreshCookie(Map<String, ?> tokens) {
+        Map<String, Object> body = new HashMap<>(tokens);
+        Object refreshToken = body.remove("refreshToken");
+        ResponseEntity.BodyBuilder res = ResponseEntity.ok();
+        if (refreshToken != null) {
+            res.header(HttpHeaders.SET_COOKIE, refreshCookie(refreshToken.toString(), REFRESH_COOKIE_AGE).toString());
+        }
+        return res.body(body);
+    }
+
+    // 쿠키를 먼저 쓴다. 본문 값은 쿠키로 바꾸기 전 화면(배포 사이)을 위해 남겨 둔다(프론트 배포 뒤 삭제 가능).
+    private static String refreshTokenOf(String cookieToken, Map<String, String> body) {
+        if (cookieToken != null && !cookieToken.isBlank()) return cookieToken;
+        return body != null ? body.get("refreshToken") : null;
     }
 
     @PostMapping("/resend-verify")
