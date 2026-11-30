@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.stock.dashboard.dto.StockPriceDto;
 import com.stock.dashboard.dto.UserSocialDto;
+import com.stock.dashboard.service.IdentityService;
 import com.stock.dashboard.service.UserService;
 
 import lombok.RequiredArgsConstructor;
@@ -28,13 +29,14 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class UserController {
 
-    private final UserService userService;
+    private final IdentityService identityService;
+    private final UserService     userService;
 
     @DeleteMapping("/account")
     public ResponseEntity<String> deleteAccount(
             @AuthenticationPrincipal String email,
             @RequestBody Map<String, String> body) {
-        userService.deleteAccount(email, body.get("verifyToken"), body.get("deleteReason"));
+        identityService.deleteAccount(email, body.get("verifyToken"), body.get("deleteReason"));
         return ResponseEntity.ok("탈퇴 완료");
     }
 
@@ -92,7 +94,7 @@ public class UserController {
     public ResponseEntity<String> changePassword(
             @AuthenticationPrincipal String email,
             @RequestBody Map<String, String> body) {
-        userService.changePassword(email, body.get("verifyToken"), body.get("newPassword"));
+        identityService.changePassword(email, body.get("verifyToken"), body.get("newPassword"));
         return ResponseEntity.ok("비밀번호 변경 완료");
     }
 
