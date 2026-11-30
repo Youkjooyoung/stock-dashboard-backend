@@ -29,6 +29,20 @@ public class RequestLimiter {
         return max;
     }
 
+    /** 최근 window 동안 기록된 횟수. 비었으면 키를 지워 메모리가 계속 늘지 않게 한다. */
+    public int count(String key) {
+        Deque<Instant> calls = usage.get(key);
+        if (calls == null) return 0;
+        Instant windowStart = clock.instant().minus(window);
+        synchronized (calls) {
+            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
+                calls.pollFirst();
+            }
+            if (calls.isEmpty()) usage.remove(key, calls);
+            return calls.size();
+        }
+    }
+
     /** 허용되면 기록하고 true, 한도를 넘었으면 false. */
     public boolean tryAcquire(String key) {
         Instant now = clock.instant();

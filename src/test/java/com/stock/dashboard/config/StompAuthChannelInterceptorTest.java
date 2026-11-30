@@ -112,4 +112,39 @@ class StompAuthChannelInterceptorTest {
         assertThatCode(() -> interceptor.preSend(frame(StompCommand.SEND, "/app/chat/005930", null, user()), null))
                 .doesNotThrowAnyException();
     }
+
+    private Principal userWithExpiry(long fromNowMs) {
+        UsernamePasswordAuthenticationToken u = new UsernamePasswordAuthenticationToken("me@test.com", null);
+        u.setDetails(new java.util.Date(System.currentTimeMillis() + fromNowMs));
+        return u;
+    }
+
+    @Test
+    @DisplayName("[보안] 접속에 쓴 토큰이 만료된 세션은 메시지를 보낼 수 없다(로그아웃·만료 뒤 채팅 차단)")
+    void expiredSession_cannotSend() {
+        Message<byte[]> message = frame(StompCommand.SEND, "/app/chat/005930", null, userWithExpiry(-1_000));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> interceptor.preSend(message, null))
+                .hasMessageContaining("만료");
+    }
+
+    @Test
+    @DisplayName("[보안] 만료된 세션은 개인 알림 채널도 새로 구독할 수 없다")
+    void expiredSession_cannotSubscribe() {
+        Message<byte[]> message = frame(StompCommand.SUBSCRIBE, "/user/queue/alert", null, userWithExpiry(-1_000));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> interceptor.preSend(message, null))
+                .hasMessageContaining("만료");
+    }
+
+    @Test
+    @DisplayName("토큰이 살아 있는 세션은 메시지를 보낼 수 있고, CONNECT 때 만료 시각이 기록된다")
+    void validSession_canSend() {
+        String token = jwtUtil.generateAccessToken("me@test.com", "USER");
+        Message<byte[]> connect = frame(StompCommand.CONNECT, null, "Bearer " + token, null);
+        interceptor.preSend(connect, null);
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(connect, StompHeaderAccessor.class);
+        assertThat(((UsernamePasswordAuthenticationToken) accessor.getUser()).getDetails()).isInstanceOf(java.util.Date.class);
+
+        Message<byte[]> send = frame(StompCommand.SEND, "/app/chat/005930", null, accessor.getUser());
+        interceptor.preSend(send, null);
+    }
 }

@@ -119,23 +119,24 @@ class UserDaoIntegrationTest {
     }
 
     @Test
-    @DisplayName("updateLoginFail 5회 누적 시 ACCOUNT_LOCKED 가 Y 로 전환된다")
-    void updateLoginFail_locksAccountAtFive() {
+    @DisplayName("updateLoginFail 20회 누적 시 ACCOUNT_LOCKED 가 Y 로 전환된다(같은 IP 5회 제한은 AuthService 가 따로 한다)")
+    void updateLoginFail_locksAccountAtTwenty() {
         String email = "eve-" + UUID.randomUUID() + "@test.com";
         userDao.insertUser(newUser(email, "eve" + System.nanoTime() % 10000));
 
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 19; i++) {
             userDao.updateLoginFail(email);
         }
-        UserDto afterFour = userDao.findByEmail(email);
-        assertThat(afterFour.getLoginFailCnt()).isEqualTo(4);
-        assertThat(afterFour.getAccountLocked()).isEqualTo("N");   // 예전 SQL 은 여기서 이미 잠겼다
-        assertThat(afterFour.getLockedUntil()).isNull();
+        UserDto afterNineteen = userDao.findByEmail(email);
+        assertThat(afterNineteen.getLoginFailCnt()).isEqualTo(19);
+        // 5번에 계정을 잠그면 남이 일부러 틀려 내 계정을 잠글 수 있었다
+        assertThat(afterNineteen.getAccountLocked()).isEqualTo("N");
+        assertThat(afterNineteen.getLockedUntil()).isNull();
 
         userDao.updateLoginFail(email);
 
         UserDto user = userDao.findByEmail(email);
-        assertThat(user.getLoginFailCnt()).isEqualTo(5);
+        assertThat(user.getLoginFailCnt()).isEqualTo(20);
         assertThat(user.getAccountLocked()).isEqualTo("Y");
         assertThat(user.getLockedUntil()).isNotNull();
     }

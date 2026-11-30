@@ -55,7 +55,7 @@ class RefreshCookieTest {
     @Test
     @DisplayName("로그인 응답 본문에는 리프레시 토큰이 없고, HttpOnly·Secure·SameSite=Strict 쿠키로 온다")
     void loginSetsHttpOnlyCookie() throws Exception {
-        when(authService.login(any())).thenReturn(tokens());
+        when(authService.login(any(), any())).thenReturn(tokens());
 
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"me@test.com\",\"password\":\"x\"}"))
