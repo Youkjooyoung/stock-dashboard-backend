@@ -1,0 +1,204 @@
+package com.stock.dashboard.service;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.stock.dashboard.config.HttpClientConfig;
+import com.stock.dashboard.dao.UserDao;
+import com.stock.dashboard.dao.UserSocialDao;
+import com.stock.dashboard.dto.UserDto;
+import com.stock.dashboard.dto.UserSocialDto;
+import com.stock.dashboard.exception.BusinessException;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/** 카카오·구글 로그인과 로그인한 계정에 소셜 계정 연동. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class SocialLoginService {
+
+    private final AuthService           authService;
+    private final UserDao               userDao;
+    private final UserService           userService;
+    private final UserSocialDao         userSocialDao;
+    private final HttpClient            httpClient;
+    private final ObjectMapper          objectMapper = new ObjectMapper();
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    @Value("${app.base.url}")          private String appBaseUrl;
+    @Value("${kakao.client-id}")       private String kakaoClientId;
+    @Value("${kakao.client-secret}")   private String kakaoClientSecret;
+    @Value("${kakao.redirect-uri}")    private String kakaoRedirectUri;
+    @Value("${google.client-id}")      private String googleClientId;
+    @Value("${google.client-secret}")  private String googleClientSecret;
+    @Value("${google.redirect-uri}")   private String googleRedirectUri;
+
+    public Map<String, String> kakaoLogin(String code) throws Exception {
+        JsonNode info   = fetchKakaoUser(code, kakaoRedirectUri);
+        String nickname = info.path("properties").path("nickname").asText("");
+        if (nickname.isEmpty()) nickname = "카카오 사용자";
+        return handleSocialLogin("KAKAO", "KAKAO_", kakaoEmail(info), nickname);
+    }
+
+    public Map<String, String> googleLogin(String code) throws Exception {
+        JsonNode info   = fetchGoogleUser(code, googleRedirectUri);
+        String nickname = info.path("name").asText("");
+        if (nickname.isEmpty()) nickname = "구글 사용자";
+        return handleSocialLogin("GOOGLE", "GOOGLE_", googleEmail(info), nickname);
+    }
+
+    private Map<String, String> handleSocialLogin(String provider, String prefix, String email, String nickname) {
+        UserSocialDto linked = userSocialDao.selectByProviderAndEmail(provider, email);
+        if (linked != null) {
+            UserDto linkedUser = userDao.findById(linked.getUserId());
+            if (linkedUser != null) {
+                ensureSocialLoginAllowed(linkedUser);
+                Map<String, String> tokens = authService.issueTokens(linkedUser);
+                tokens.put("nickname", nickname);
+                return tokens;
+            }
+        }
+        return processSocialLogin(email, nickname, prefix);
+    }
+
+    /** 로그인한 사용자(email)에게 소셜 계정을 연결한다. email 은 서버가 발급한 state 에서 꺼낸 값이다. */
+    public void linkSocial(String email, String provider, String code) throws Exception {
+        if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없습니다. 다시 시도해주세요.");
+        UserDto user = userService.getUser(email);
+        String linkRedirectUri = appBaseUrl + "/oauth/link";
+        String providerEmail = switch (provider) {
+            case "GOOGLE" -> googleEmail(fetchGoogleUser(code, linkRedirectUri));
+            case "KAKAO"  -> kakaoEmail(fetchKakaoUser(code, linkRedirectUri));
+            default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
+        };
+
+        if (userSocialDao.checkSocialLink(user.getUserId(), provider) > 0) {
+            return;
+        }
+        UserSocialDto owner = userSocialDao.selectByProviderAndEmail(provider, providerEmail);
+        if (owner != null && owner.getUserId() != user.getUserId()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 다른 계정에 연동된 소셜 계정입니다.");
+        }
+
+        UserSocialDto dto = new UserSocialDto();
+        dto.setUserId(user.getUserId());
+        dto.setProvider(provider);
+        dto.setProviderEmail(providerEmail);
+        userSocialDao.insertSocial(dto);
+    }
+
+    private JsonNode fetchKakaoUser(String code, String redirectUri) throws Exception {
+        String tokenBody = formBody(Map.of(
+            "grant_type", "authorization_code", "client_id", kakaoClientId,
+            "client_secret", kakaoClientSecret, "redirect_uri", redirectUri, "code", code));
+        String kakaoToken = fetchAccessToken("https://kauth.kakao.com/oauth/token", tokenBody);
+        return fetchUserInfo("https://kapi.kakao.com/v2/user/me", kakaoToken);
+    }
+
+    private JsonNode fetchGoogleUser(String code, String redirectUri) throws Exception {
+        String tokenBody = formBody(Map.of(
+            "grant_type", "authorization_code", "client_id", googleClientId,
+            "client_secret", googleClientSecret, "redirect_uri", redirectUri, "code", code));
+        String googleToken = fetchAccessToken("https://oauth2.googleapis.com/token", tokenBody);
+        return fetchUserInfo("https://www.googleapis.com/oauth2/v2/userinfo", googleToken);
+    }
+
+    /**
+     * 카카오가 "인증된 이메일"이라고 확인한 경우에만 그 이메일을 쓴다.
+     * 인증되지 않은 이메일을 믿으면, 남의 이메일을 적어 둔 카카오 계정으로 그 사람 계정에 로그인할 수 있다.
+     */
+    private String kakaoEmail(JsonNode info) {
+        String id = info.path("id").asText("");
+        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "카카오 사용자 정보를 확인할 수 없습니다.");
+        JsonNode account = info.path("kakao_account");
+        String email = account.path("email").asText("");
+        boolean verified = account.path("is_email_verified").asBoolean(false)
+                && account.path("is_email_valid").asBoolean(true);
+        return verified && !email.isEmpty() ? email : "kakao_" + id + "@kakao.com";
+    }
+
+    private String googleEmail(JsonNode info) {
+        String id = info.path("id").asText("");
+        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "구글 사용자 정보를 확인할 수 없습니다.");
+        String email = info.path("email").asText("");
+        boolean verified = info.path("verified_email").asBoolean(false);
+        return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
+    }
+
+    private void ensureSocialLoginAllowed(UserDto user) {
+        authService.ensureNotLocked(user);
+    }
+
+    private String fetchAccessToken(String url, String body) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(HttpClientConfig.REQUEST_TIMEOUT)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+        HttpResponse<String> res = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        JsonNode node = objectMapper.readTree(res.body());
+        if (!node.has("access_token")) {
+            log.warn("[소셜로그인] 토큰 교환 실패: url={}, status={}", url, res.statusCode());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "소셜 로그인 서버 응답을 확인할 수 없습니다.");
+        }
+        return node.get("access_token").asText();
+    }
+
+    private JsonNode fetchUserInfo(String url, String accessToken) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(HttpClientConfig.REQUEST_TIMEOUT)
+                .header("Authorization", "Bearer " + accessToken)
+                .GET().build();
+        HttpResponse<String> res = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (res.statusCode() != 200) {
+            log.warn("[소셜로그인] 사용자 정보 조회 실패: url={}, status={}", url, res.statusCode());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "소셜 로그인 서버 응답을 확인할 수 없습니다.");
+        }
+        return objectMapper.readTree(res.body());
+    }
+
+    private static String formBody(Map<String, String> params) {
+        StringBuilder sb = new StringBuilder();
+        params.forEach((k, v) -> {
+            if (sb.length() > 0) sb.append('&');
+            sb.append(URLEncoder.encode(k, StandardCharsets.UTF_8)).append('=')
+              .append(URLEncoder.encode(v != null ? v : "", StandardCharsets.UTF_8));
+        });
+        return sb.toString();
+    }
+
+    private Map<String, String> processSocialLogin(String email, String nickname, String prefix) {
+        UserDto user = userDao.findByEmailIncludeDeleted(email);
+        if (user != null && user.getDeletedAt() != null)
+            throw new BusinessException(HttpStatus.FORBIDDEN, "탈퇴 처리된 계정입니다. 계정 복구 후 이용해주세요.");
+        if (user != null) ensureSocialLoginAllowed(user);
+        if (user == null) {
+            UserDto newUser = new UserDto();
+            newUser.setEmail(email);
+            newUser.setPassword(passwordEncoder.encode(prefix + System.currentTimeMillis()));
+            userDao.insertUser(newUser);
+            user = userDao.findByEmail(email);
+        }
+
+        Map<String, String> tokens = authService.issueTokens(user);
+        tokens.put("nickname", nickname);
+        return tokens;
+    }
+}
