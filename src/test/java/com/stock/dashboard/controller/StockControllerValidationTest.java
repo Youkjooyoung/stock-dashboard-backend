@@ -14,7 +14,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.stock.dashboard.JwtAuthFilter;
+import com.stock.dashboard.security.JwtAuthFilter;
 import com.stock.dashboard.config.GlobalExceptionHandler;
 import com.stock.dashboard.service.StockService;
 

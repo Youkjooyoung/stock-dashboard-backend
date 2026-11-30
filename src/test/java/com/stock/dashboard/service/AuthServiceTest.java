@@ -22,8 +22,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import com.stock.dashboard.InputValidator;
-import com.stock.dashboard.JwtUtil;
+import com.stock.dashboard.validation.InputValidator;
+import com.stock.dashboard.security.JwtUtil;
 import com.stock.dashboard.dao.RefreshTokenDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.UserDto;

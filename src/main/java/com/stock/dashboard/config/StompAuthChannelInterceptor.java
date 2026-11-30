@@ -12,7 +12,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
-import com.stock.dashboard.JwtUtil;
+import com.stock.dashboard.security.JwtUtil;
 
 import lombok.RequiredArgsConstructor;
 

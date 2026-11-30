@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.config;
 
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
@@ -7,7 +7,7 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
-import com.stock.dashboard.config.StompAuthChannelInterceptor;
+import com.stock.dashboard.security.SecurityConfig;
 
 import lombok.RequiredArgsConstructor;
 

@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.security;
 
 import java.util.List;
 
@@ -24,7 +24,7 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
 
     // WebSocketConfig 도 같은 목록을 쓴다.
-    static final List<String> ALLOWED_ORIGINS = List.of(
+    public static final List<String> ALLOWED_ORIGINS = List.of(
         "http://localhost:5173",
         "http://localhost:5174",
         "https://jyyouk.shop",

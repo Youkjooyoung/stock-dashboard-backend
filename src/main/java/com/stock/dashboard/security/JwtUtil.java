@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.security;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;

@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.validation;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

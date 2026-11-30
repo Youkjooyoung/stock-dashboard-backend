@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.validation;
 
 import org.springframework.stereotype.Component;
 
