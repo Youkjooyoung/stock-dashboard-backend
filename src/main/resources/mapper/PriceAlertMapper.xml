@@ -19,6 +19,10 @@
         ORDER BY CREATED_AT DESC
     </select>
 
+    <select id="countActiveByUserId" resultType="int">
+        SELECT COUNT(*) FROM PRICE_ALERT WHERE USER_ID = #{userId} AND IS_TRIGGERED = 'N'
+    </select>
+
     <select id="selectActiveAlerts" resultType="com.stock.dashboard.dto.PriceAlertDto">
         SELECT A.ALERT_ID, A.USER_ID, U.EMAIL AS USER_EMAIL, A.ITEM_ID, A.TICKER, A.STOCK_NAME,
         A.TARGET_PRICE, A.ALERT_TYPE, A.IS_TRIGGERED, A.CREATED_AT

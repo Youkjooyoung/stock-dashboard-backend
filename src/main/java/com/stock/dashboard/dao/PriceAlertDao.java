@@ -18,4 +18,6 @@ public interface PriceAlertDao {
 	List<PriceAlertDto> selectByUserId(int userId);
 
 	int triggerAlert(int alertId);
+
+	int countActiveByUserId(int userId);
 }

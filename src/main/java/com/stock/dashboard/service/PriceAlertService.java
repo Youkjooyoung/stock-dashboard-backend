@@ -1,5 +1,6 @@
 package com.stock.dashboard.service;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -11,6 +12,7 @@ import com.stock.dashboard.dao.PriceAlertDao;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.PriceAlertDto;
+import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.StockPriceDto;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.exception.BusinessException;
@@ -25,15 +27,31 @@ import lombok.extern.slf4j.Slf4j;
 public class PriceAlertService {
 
     private static final double BIG_MOVE_PERCENT = 10;
+    // 사용자당 아직 울리지 않은 알림 수 상한. 매분 검사하므로 무제한이면 스케줄러가 밀린다.
+    private static final int    MAX_ACTIVE_ALERTS = 50;
+    private static final long   MAX_TARGET_PRICE  = 1_000_000_000L;
 
     private final PriceAlertDao         alertDao;
     private final SimpMessagingTemplate messagingTemplate;
     private final StockDao              stockDao;
     private final UserDao               userDao;
 
+    /** 목표가 알림 등록. 종목 ID·이름은 요청 값이 아니라 DB 의 종목 정보로 채운다. */
     public void addAlert(String email, PriceAlertDto dto) {
         UserDto user = getUser(email);
+        if (!"ABOVE".equals(dto.getAlertType()) && !"BELOW".equals(dto.getAlertType()))
+            throw new BusinessException("알림 조건이 올바르지 않습니다.");
+        if (dto.getTargetPrice() <= 0 || dto.getTargetPrice() > MAX_TARGET_PRICE)
+            throw new BusinessException("목표가가 올바르지 않습니다.");
+        StockItemDto item = dto.getTicker() != null ? stockDao.selectItemByTicker(dto.getTicker()) : null;
+        if (item == null) throw new BusinessException("존재하지 않는 종목입니다.");
+        if (alertDao.countActiveByUserId(user.getUserId()) >= MAX_ACTIVE_ALERTS)
+            throw new BusinessException("알림은 최대 " + MAX_ACTIVE_ALERTS + "개까지 등록할 수 있습니다.");
+
         dto.setUserId(user.getUserId());
+        dto.setItemId(item.getItemId());
+        dto.setTicker(item.getTicker());
+        dto.setStockName(item.getItemNm());
         alertDao.insertAlert(dto);
     }
 
@@ -47,13 +65,17 @@ public class PriceAlertService {
             List<PriceAlertDto> alerts = alertDao.selectActiveAlerts();
             if (alerts.isEmpty()) return;
 
+            // 같은 종목의 최신 종가는 한 번만 읽는다(종목마다 전체 이력을 읽으므로).
+            Map<String, Long> latestPrice = new HashMap<>();
             for (PriceAlertDto alert : alerts) {
                 try {
-                    // 날짜 내림차순이라 첫 행이 가장 최근 종가다. (종목 전체 이력을 읽으므로 고도화 목록 14번에서 개선 예정)
-                    List<StockPriceDto> prices = stockDao.selectPriceByTicker(alert.getTicker());
-                    if (prices.isEmpty()) continue;
+                    Long currentPrice = latestPrice.computeIfAbsent(alert.getTicker(), t -> {
+                        // 날짜 내림차순이라 첫 행이 가장 최근 종가다.
+                        List<StockPriceDto> prices = stockDao.selectPriceByTicker(t);
+                        return prices.isEmpty() ? null : prices.get(0).getClpr();
+                    });
+                    if (currentPrice == null) continue;
 
-                    long currentPrice = prices.get(0).getClpr();
                     boolean triggered =
                         ("ABOVE".equals(alert.getAlertType()) && currentPrice >= alert.getTargetPrice()) ||
                         ("BELOW".equals(alert.getAlertType()) && currentPrice <= alert.getTargetPrice());

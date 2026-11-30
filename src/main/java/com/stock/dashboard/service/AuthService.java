@@ -55,10 +55,10 @@ public class AuthService {
         validator.validatePhone(req.getPhone());
 
         if (checkEmailExists(req.getEmail()))
-            throw new IllegalArgumentException("이미 사용 중인 이메일입니다.");
+            throw new BusinessException("이미 사용 중인 이메일입니다.");
 
         if (req.getImpUid() == null || req.getImpUid().isBlank())
-            throw new IllegalArgumentException("본인인증이 필요합니다.");
+            throw new BusinessException("본인인증이 필요합니다.");
 
         Map<String, String> certData = portoneService.getCertification(req.getImpUid());
         // 이름·전화번호는 사용자가 보낸 값이 아니라 본인인증 결과와 같아야 한다.

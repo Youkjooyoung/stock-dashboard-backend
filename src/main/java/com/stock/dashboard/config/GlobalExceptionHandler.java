@@ -35,7 +35,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException e) {
-        return message(HttpStatus.BAD_REQUEST, e.getMessage());
+        // 라이브러리가 던진 IllegalArgumentException 의 메시지(내부 정보)가 나가지 않게 고정 문구로 응답한다.
+        // 사용자에게 보여줄 메시지는 BusinessException 으로 던진다.
+        log.warn("[경고] 잘못된 인자: {}", e.getMessage());
+        return message(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다.");
     }
 
     @ExceptionHandler(SecurityException.class)

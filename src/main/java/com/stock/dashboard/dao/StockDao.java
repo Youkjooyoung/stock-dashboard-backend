@@ -21,6 +21,8 @@ public interface StockDao {
 
 	List<StockItemDto> selectAllItems();
 
+	StockItemDto selectItemByTicker(String ticker);
+
 
 	List<StockPriceDto> selectPriceByTicker(String ticker);
 

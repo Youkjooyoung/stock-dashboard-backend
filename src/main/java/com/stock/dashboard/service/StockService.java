@@ -85,7 +85,8 @@ public class StockService {
 		return stockDao.selectLatestPrices();
 	}
 
-	@Cacheable(value = "priceByTicker", key = "#ticker")
+	// 없는 종목코드의 빈 결과는 저장하지 않는다(아무 코드나 보내 캐시를 키우지 못하게).
+	@Cacheable(value = "priceByTicker", key = "#ticker", unless = "#result.isEmpty()")
 	public List<StockPriceDto> getPriceByTicker(String ticker) {
 		return stockDao.selectPriceByTicker(ticker);
 	}

@@ -17,4 +17,6 @@ public interface AdminDao {
     List<Map<String, Object>> selectTopWatchlist();
     void unlockAccount(int userId);
     void updateUserRole(int userId);
+
+    int countActiveAdmins();
 }
