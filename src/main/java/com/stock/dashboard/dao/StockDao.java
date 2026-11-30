@@ -31,4 +31,7 @@ public interface StockDao {
 
 	// startDate~endDate 범위 내에 데이터가 있는 티커 목록 (= 이미 과거 수집된 것으로 간주)
 	List<String> selectCollectedTickers(@Param("startDate") String startDate, @Param("endDate") String endDate);
+
+	// 최근 days 일의 날짜별 저장 건수(수집 누락 점검용): basDt(yyyyMMdd), cnt
+	List<java.util.Map<String, Object>> countPricesByDate(@Param("days") int days);
 }

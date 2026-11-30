@@ -4,6 +4,7 @@ import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.stock.dashboard.exception.BusinessException;
 import com.stock.dashboard.service.AiAnalysisService;
 import com.stock.dashboard.service.AiUsageLimiter;
+import com.stock.dashboard.service.UserService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,6 +28,7 @@ public class AiAnalysisController {
 
     private final AiAnalysisService aiAnalysisService;
     private final AiUsageLimiter    aiUsageLimiter;
+    private final UserService       userService;
 
     @PostMapping("/analyze")
     public ResponseEntity<Map<String, String>> analyze(
@@ -39,6 +42,13 @@ public class AiAnalysisController {
             throw new BusinessException("분석 요청은 " + MAX_PROMPT_LENGTH + "자 이하로 보내주세요.");
         }
         aiUsageLimiter.acquire(email);
-        return ResponseEntity.ok(Map.of("analysis", aiAnalysisService.analyze(prompt)));
+        String investStyle = userService.getInvestStyle(email);
+        return ResponseEntity.ok(Map.of("analysis", aiAnalysisService.analyze(prompt, investStyle)));
+    }
+
+    /** 최근 1시간 AI 분석 사용 횟수와 한도 */
+    @GetMapping("/usage")
+    public ResponseEntity<Map<String, Integer>> usage(@AuthenticationPrincipal String email) {
+        return ResponseEntity.ok(aiUsageLimiter.usage(email));
     }
 }
