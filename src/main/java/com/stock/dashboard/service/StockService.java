@@ -254,7 +254,7 @@ public class StockService {
 
 	// 한 종목의 기간 시세 (likeSrtnCd = 종목코드, beginBasDt~endBasDt)
 	private List<StockPriceDto> fetchTickerHistoryFromApi(String ticker, String startDate, String endDate) throws Exception {
-		UriComponentsBuilder query = UriComponentsBuilder.fromHttpUrl(priceUrl)
+		UriComponentsBuilder query = UriComponentsBuilder.fromUriString(priceUrl)
 				.queryParam("likeSrtnCd", ticker)
 				.queryParam("beginBasDt", startDate)
 				.queryParam("endBasDt", endDate);
@@ -265,7 +265,7 @@ public class StockService {
 
 	// 하루치 한 시장(KOSPI/KOSDAQ) 전체 종목 시세
 	private List<StockPriceDto> fetchStockPriceFromApi(String basDt, String market) throws Exception {
-		UriComponentsBuilder query = UriComponentsBuilder.fromHttpUrl(priceUrl)
+		UriComponentsBuilder query = UriComponentsBuilder.fromUriString(priceUrl)
 				.queryParam("basDt", basDt)
 				.queryParam("mrktCls", market);
 		List<StockPriceDto> result = fetchAllPages(query, ROWS_BY_DATE);
