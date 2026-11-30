@@ -4,6 +4,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
@@ -55,7 +56,8 @@ public class AuthController {
     @PostMapping("/forgot-password")
     public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody Map<String, String> body) throws Exception {
         authService.forgotPassword(body.get("email"));
-        return ResponseEntity.ok(Map.of("message", "비밀번호 재설정 메일을 발송했습니다."));
+        // 가입 여부를 알려주지 않도록 항상 같은 응답을 준다.
+        return ResponseEntity.ok(Map.of("message", "가입된 이메일이면 비밀번호 재설정 메일을 보냈습니다."));
     }
 
     @PostMapping("/reset-password")
@@ -70,28 +72,20 @@ public class AuthController {
     }
 
     // ── 소셜 로그인 ─────────────────────────────────────────────
-    // 1) /{provider}/login       : 카카오·구글 로그인 화면으로 보낸다.
-    // 2) 카카오·구글이 redirect-uri 로 code 를 돌려준다.
-    //    - 프론트(/oauth/kakao 등)로 받으면 프론트가 /{provider}/exchange 로 code 를 보내 토큰을 JSON 으로 받는다.
-    //    - /{provider}/callback 으로 받으면 토큰을 주소(#) 에 붙여 프론트로 보낸다(예전 방식).
-    //      운영 서버 redirect-uri 가 프론트 주소인 것을 확인한 뒤 callback 두 개와 buildOAuthRedirect 를 지운다.
+    // 1) /{provider}/login?state=… : 카카오·구글 로그인 화면으로 보낸다. state 는 프론트가 만들어 sessionStorage 에 둔 값이다.
+    // 2) 카카오·구글이 redirect-uri(프론트 /oauth/kakao 등)로 code·state 를 돌려준다.
+    // 3) 프론트가 state 가 자기가 만든 값과 같은지 확인한 뒤 /{provider}/exchange 로 code 를 보내 토큰을 JSON 으로 받는다.
+    //    남이 발급받은 code 를 심는 로그인 CSRF 는 피해자 브라우저에 그 state 가 없어서 막힌다.
 
-    @GetMapping("/google/callback")
-    public void googleCallback(@RequestParam String code, HttpServletResponse response) throws Exception {
-        response.sendRedirect(buildOAuthRedirect(socialLoginService.googleLogin(code), "google"));
-    }
+    // 프론트가 만드는 state 형식(영문·숫자·-·_ 16~64자). 주소에 그대로 붙이므로 다른 문자는 받지 않는다.
+    private static final Pattern OAUTH_STATE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{16,64}$");
 
     @GetMapping("/google/login")
-    public void googleLogin(HttpServletResponse response) throws Exception {
+    public void googleLogin(@RequestParam(required = false) String state, HttpServletResponse response) throws Exception {
         response.sendRedirect(String.format(
             "https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=openid%%20email%%20profile&access_type=offline",
             googleClientId, googleRedirectUri
-        ));
-    }
-
-    @GetMapping("/kakao/callback")
-    public void kakaoCallback(@RequestParam String code, HttpServletResponse response) throws Exception {
-        response.sendRedirect(buildOAuthRedirect(socialLoginService.kakaoLogin(code), "kakao"));
+        ) + stateParam(state));
     }
 
     /**
@@ -139,11 +133,18 @@ public class AuthController {
     }
 
     @GetMapping("/kakao/login")
-    public void kakaoLogin(HttpServletResponse response) throws Exception {
+    public void kakaoLogin(@RequestParam(required = false) String state, HttpServletResponse response) throws Exception {
         response.sendRedirect(String.format(
             "https://kauth.kakao.com/oauth/authorize?client_id=%s&redirect_uri=%s&response_type=code",
             kakaoClientId, kakaoRedirectUri
-        ));
+        ) + stateParam(state));
+    }
+
+    // 배포 순서 때문에 state 가 없는 예전 프론트 요청도 받는다. 검사는 state 를 만든 프론트가 한다.
+    private static String stateParam(String state) {
+        if (state == null) return "";
+        if (!OAUTH_STATE_PATTERN.matcher(state).matches()) throw new BusinessException("잘못된 로그인 요청입니다.");
+        return "&state=" + state;
     }
 
     @PostMapping("/login")
@@ -196,27 +197,11 @@ public class AuthController {
 
     @PostMapping("/recover-account")
     public ResponseEntity<Map<String, String>> recoverAccount(@RequestBody Map<String, String> body) {
-        return ResponseEntity.ok(identityService.recoverAccount(
-            body.get("email"), body.get("name"), body.get("phone")
-        ));
+        return ResponseEntity.ok(identityService.recoverAccount(body.get("email"), body.get("impUid")));
     }
 
     @PostMapping("/check-deleted")
     public ResponseEntity<Map<String, Object>> checkDeleted(@RequestBody Map<String, String> body) {
         return ResponseEntity.ok(identityService.checkDeletedAccount(body.get("email")));
-    }
-
-    private String buildOAuthRedirect(Map<String, String> tokens, String provider) throws Exception {
-        return String.format(
-            "%s/oauth#accessToken=%s&refreshToken=%s&email=%s&nickname=%s&provider=%s&role=%s&userId=%s",
-            appBaseUrl,
-            tokens.get("accessToken"),
-            tokens.get("refreshToken"),
-            tokens.get("email"),
-            URLEncoder.encode(tokens.getOrDefault("nickname", ""), StandardCharsets.UTF_8),
-            provider,
-            tokens.getOrDefault("role", "USER"),
-            tokens.getOrDefault("userId", "")
-        );
     }
 }

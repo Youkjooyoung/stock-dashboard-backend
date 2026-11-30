@@ -2,6 +2,7 @@ package com.stock.dashboard.security;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 
@@ -48,7 +49,8 @@ public class JwtUtil {
 	}
 
 	public String generateRefreshToken(String email) {
-		return Jwts.builder().subject(email).issuedAt(new Date())
+		// 같은 초에 다시 발급해도 다른 토큰이 되도록 id(jti)를 넣는다(토큰 교체 때 예전 토큰과 겹치지 않게).
+		return Jwts.builder().id(UUID.randomUUID().toString()).subject(email).issuedAt(new Date())
 				.expiration(new Date(System.currentTimeMillis() + REFRESH_EXPIRATION)).signWith(refreshKey).compact();
 	}
 

@@ -1,0 +1,46 @@
+package com.stock.dashboard.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 키(사용자·이메일 등)별로 최근 window 동안 max 번까지만 허용하는 제한기.
+ * 서버 한 대(메모리) 기준이다. 키는 실제 회원처럼 개수가 정해진 값만 넣는다(아무 문자열이나 넣으면 메모리가 늘어난다).
+ */
+public class RequestLimiter {
+
+    private final int      max;
+    private final Duration window;
+    private final Clock    clock;
+    private final Map<String, Deque<Instant>> usage = new ConcurrentHashMap<>();
+
+    public RequestLimiter(int max, Duration window, Clock clock) {
+        this.max = max;
+        this.window = window;
+        this.clock = clock;
+    }
+
+    public int max() {
+        return max;
+    }
+
+    /** 허용되면 기록하고 true, 한도를 넘었으면 false. */
+    public boolean tryAcquire(String key) {
+        Instant now = clock.instant();
+        Instant windowStart = now.minus(window);
+        Deque<Instant> calls = usage.computeIfAbsent(key, k -> new ArrayDeque<>());
+        synchronized (calls) {
+            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
+                calls.pollFirst();
+            }
+            if (calls.size() >= max) return false;
+            calls.addLast(now);
+            return true;
+        }
+    }
+}
