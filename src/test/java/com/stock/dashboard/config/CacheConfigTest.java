@@ -7,7 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
@@ -56,7 +56,7 @@ class CacheConfigTest {
 		@DisplayName("spring.cache.type=redis 지정 시 RedisCacheManager 주입")
 		void whenRedis_thenRedisCacheManager() {
 			new ApplicationContextRunner()
-					.withConfiguration(AutoConfigurations.of(RedisAutoConfiguration.class))
+					.withConfiguration(AutoConfigurations.of(DataRedisAutoConfiguration.class))
 					.withUserConfiguration(CacheConfig.class, MockRedisConnectionConfig.class)
 					.withPropertyValues("spring.cache.type=redis")
 					.run(ctx -> {
