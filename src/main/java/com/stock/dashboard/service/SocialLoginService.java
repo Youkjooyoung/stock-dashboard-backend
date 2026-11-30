@@ -61,12 +61,17 @@ public class SocialLoginService {
         return handleSocialLogin("GOOGLE", "GOOGLE_", googleEmail(info), nickname);
     }
 
+    /**
+     * 소셜 로그인 공통 처리.
+     * 1) 이 소셜 계정이 기존 회원에게 연동돼 있으면 그 회원으로 로그인한다.
+     * 2) 아니면 소셜 이메일로 회원을 찾거나 새로 만든다(processSocialLogin).
+     */
     private Map<String, String> handleSocialLogin(String provider, String prefix, String email, String nickname) {
         UserSocialDto linked = userSocialDao.selectByProviderAndEmail(provider, email);
         if (linked != null) {
             UserDto linkedUser = userDao.findById(linked.getUserId());
             if (linkedUser != null) {
-                ensureSocialLoginAllowed(linkedUser);
+                authService.ensureNotLocked(linkedUser);
                 Map<String, String> tokens = authService.issueTokens(linkedUser);
                 tokens.put("nickname", nickname);
                 return tokens;
@@ -86,6 +91,7 @@ public class SocialLoginService {
             default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
         };
 
+        // 이미 같은 서비스(카카오/구글)가 연동돼 있으면 아무것도 하지 않는다.
         if (userSocialDao.checkSocialLink(user.getUserId(), provider) > 0) {
             return;
         }
@@ -101,6 +107,7 @@ public class SocialLoginService {
         userSocialDao.insertSocial(dto);
     }
 
+    // 소셜 로그인 2단계: 인가 code → 소셜 서비스의 액세스 토큰 → 사용자 정보(JSON)
     private JsonNode fetchKakaoUser(String code, String redirectUri) throws Exception {
         String tokenBody = formBody(Map.of(
             "grant_type", "authorization_code", "client_id", kakaoClientId,
@@ -137,10 +144,6 @@ public class SocialLoginService {
         String email = info.path("email").asText("");
         boolean verified = info.path("verified_email").asBoolean(false);
         return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
-    }
-
-    private void ensureSocialLoginAllowed(UserDto user) {
-        authService.ensureNotLocked(user);
     }
 
     private String fetchAccessToken(String url, String body) throws Exception {
@@ -184,12 +187,15 @@ public class SocialLoginService {
         return sb.toString();
     }
 
+    // 소셜 이메일로 회원을 찾고, 없으면 새로 만든다. 탈퇴한 계정은 복구 전까지 로그인할 수 없다.
     private Map<String, String> processSocialLogin(String email, String nickname, String prefix) {
         UserDto user = userDao.findByEmailIncludeDeleted(email);
         if (user != null && user.getDeletedAt() != null)
             throw new BusinessException(HttpStatus.FORBIDDEN, "탈퇴 처리된 계정입니다. 계정 복구 후 이용해주세요.");
-        if (user != null) ensureSocialLoginAllowed(user);
-        if (user == null) {
+        if (user != null) {
+            authService.ensureNotLocked(user);
+        } else {
+            // 소셜 회원은 비밀번호로 로그인하지 않는다. 그래도 컬럼이 비지 않도록 아무도 모르는 값을 넣는다.
             UserDto newUser = new UserDto();
             newUser.setEmail(email);
             newUser.setPassword(passwordEncoder.encode(prefix + System.currentTimeMillis()));

@@ -40,6 +40,7 @@ public class AuthService {
     private static final int    MAX_LOGIN_FAILURES = 5;
     private static final String LOCKED_MESSAGE     = "로그인 시도 횟수 초과로 15분간 로그인이 제한됩니다. 잠시 후 다시 시도해주세요.";
 
+    /** 이메일 회원가입. 본인인증(PortOne) 결과와 입력한 이름·전화번호가 같아야 가입되고, 인증 메일을 보낸다. */
     @Transactional(rollbackFor = Exception.class)
     public void signup(UserSignupRequest req) throws Exception {
         validator.validateEmail(req.getEmail());
@@ -74,7 +75,12 @@ public class AuthService {
         emailService.sendVerificationEmail(dto.getEmail(), dto.getEmailVerifyToken());
     }
 
+    /**
+     * 이메일 로그인. 비밀번호를 5번 틀리면 15분 잠긴다(잠금 계산은 UserMapper.updateLoginFail).
+     * 성공하면 액세스·리프레시 토큰과 사용자 정보를 돌려준다.
+     */
     public Map<String, String> login(UserLoginRequest req) {
+        // 관리자 계정 아이디는 이메일 형식이 아닌 "admin" 이라 형식 검사에서 뺀다.
         if (!"admin".equals(req.getEmail())) {
             validator.validateEmail(req.getEmail());
         }
@@ -88,6 +94,7 @@ public class AuthService {
 
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
             userDao.updateLoginFail(req.getEmail());
+            // user 는 실패 횟수를 올리기 전에 읽은 값이므로 +1 해서 계산한다.
             int remaining = MAX_LOGIN_FAILURES - (user.getLoginFailCnt() + 1);
             if (remaining <= 0) throw new BusinessException(HttpStatus.FORBIDDEN, LOCKED_MESSAGE);
             throw new BusinessException("비밀번호가 틀렸습니다. 남은 시도: " + remaining + "회");
@@ -119,6 +126,7 @@ public class AuthService {
         user.setLockedUntil(null);
     }
 
+    /** 리프레시 토큰으로 새 액세스 토큰을 발급한다. 서명이 맞아도 DB 에 저장된 토큰(마지막 로그인)이어야 한다. */
     public Map<String, String> refresh(String refreshToken) {
         if (!jwtUtil.validateRefreshToken(refreshToken))
             throw new BusinessException("유효하지 않은 Refresh Token입니다.");
@@ -137,6 +145,7 @@ public class AuthService {
         if (user != null) refreshTokenDao.deleteByUserId(user.getUserId());
     }
 
+    /** 비밀번호 재설정 메일을 보낸다. 링크의 토큰은 1시간 동안 유효하다. */
     public void forgotPassword(String email) throws Exception {
         UserDto user = userDao.findByEmail(email);
         if (user == null) throw new BusinessException("존재하지 않는 이메일입니다.");
@@ -186,6 +195,7 @@ public class AuthService {
         return userDao.checkEmailExists(email) > 0;
     }
 
+    // 로그인 성공 시 토큰 발급. 리프레시 토큰은 사용자당 하나만 DB 에 두어, 새로 로그인하면 예전 기기의 토큰은 무효가 된다.
     public Map<String, String> issueTokens(UserDto user) {
         String accessToken  = jwtUtil.generateAccessToken(user.getEmail(), user.getRole());
         String refreshToken = jwtUtil.generateRefreshToken(user.getEmail());
