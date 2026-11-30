@@ -11,8 +11,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.stock.dashboard.InputValidator;
-import com.stock.dashboard.JwtUtil;
+import com.stock.dashboard.validation.InputValidator;
+import com.stock.dashboard.security.JwtUtil;
 import com.stock.dashboard.dao.RefreshTokenDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.RefreshTokenDto;

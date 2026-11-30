@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;

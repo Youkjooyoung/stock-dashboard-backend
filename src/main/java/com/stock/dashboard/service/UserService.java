@@ -11,7 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.stock.dashboard.InputValidator;
+import com.stock.dashboard.validation.InputValidator;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dao.UserSocialDao;

@@ -1,4 +1,4 @@
-package com.stock.dashboard;
+package com.stock.dashboard.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

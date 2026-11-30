@@ -16,7 +16,7 @@ import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
-import com.stock.dashboard.JwtUtil;
+import com.stock.dashboard.security.JwtUtil;
 
 @DisplayName("[보안] STOMP 인증 인터셉터")
 class StompAuthChannelInterceptorTest {
