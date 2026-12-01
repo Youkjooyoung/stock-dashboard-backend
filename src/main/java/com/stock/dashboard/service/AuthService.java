@@ -149,8 +149,9 @@ public class AuthService {
      * 리프레시 토큰으로 새 액세스 토큰과 새 리프레시 토큰을 발급한다(rotation).
      * 서명이 맞아도 DB 에 저장된 토큰이어야 하고, 쓴 토큰은 바로 무효가 된다.
      * 그래서 훔친 리프레시 토큰은 주인이 한 번 갱신하면 더는 쓸 수 없다.
+     * 도난 의심 분기는 로그인을 모두 지운 뒤 예외를 던지므로, 그 삭제가 롤백되지 않게 BusinessException 은 커밋한다.
      */
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public Map<String, String> refresh(String refreshToken) {
         if (!jwtUtil.validateRefreshToken(refreshToken))
             throw new BusinessException("유효하지 않은 Refresh Token입니다.");
