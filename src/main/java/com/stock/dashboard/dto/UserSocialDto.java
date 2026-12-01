@@ -6,7 +6,6 @@ import lombok.Data;
 
 @Data
 public class UserSocialDto {
-    private int    socialId;
     private int    userId;
     private String provider;
     private String providerEmail;

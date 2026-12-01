@@ -71,11 +71,7 @@ public class PortoneService {
         if (name.isBlank() || phone.isBlank()) {
             throw new BusinessException("본인인증 정보를 가져올 수 없습니다.");
         }
-        return Map.of(
-            "name",  name,
-            "phone", phone,
-            "birth", body.path("birthday").asText("")
-        );
+        return Map.of("name", name, "phone", phone);
     }
 
     private String getAccessToken() throws Exception {

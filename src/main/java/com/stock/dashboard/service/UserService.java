@@ -123,9 +123,7 @@ public class UserService {
         // 새 이미지를 먼저 올리고 DB 를 바꾼 뒤 예전 이미지를 지운다(올리기가 실패해도 예전 이미지가 남도록).
         String newImageUrl = s3Service.upload(file, "profiles", type.ext(), type.contentType());
         userDao.updateProfileImageUrl(userId, newImageUrl);
-        if (currentImageUrl != null && currentImageUrl.contains("amazonaws.com")) {
-            s3Service.delete(currentImageUrl);
-        }
+        s3Service.delete(currentImageUrl);
         return newImageUrl;
     }
 

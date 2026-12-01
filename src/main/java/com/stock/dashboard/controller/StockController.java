@@ -11,16 +11,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 
-import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.StockPriceDto;
 import com.stock.dashboard.exception.BusinessException;
 import com.stock.dashboard.service.StockService;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 /** 주가 조회 API(누구나)와 수집 API(관리자 전용, SecurityConfig 참고). */
-@Slf4j
 @RestController
 @RequestMapping("/api/stock")
 @RequiredArgsConstructor
@@ -35,7 +32,7 @@ public class StockController {
     private static LocalDate parseDate(String date) {
         try {
             return LocalDate.parse(date, DATE_FORMATTER);
-        } catch (DateTimeParseException | NullPointerException e) {
+        } catch (DateTimeParseException e) {
             throw new BusinessException("날짜는 YYYYMMDD 형식의 실제 날짜여야 합니다.");
         }
     }
@@ -65,16 +62,6 @@ public class StockController {
         return ResponseEntity.ok("수집 완료: " + basDt);
     }
 
-    // 날짜 범위 수동 수집
-    @PostMapping("/collect/range")
-    public ResponseEntity<String> collectRange(
-            @RequestParam String startDate,
-            @RequestParam String endDate) throws Exception {
-        validateRange(startDate, endDate);
-        stockService.saveStockPricesRange(startDate, endDate);
-        return ResponseEntity.ok("범위 수집 완료: " + startDate + " ~ " + endDate);
-    }
-
     // 전체 종목 일괄 과거 데이터 수집 (비동기 시작)
     @PostMapping("/collect/history/all")
     public ResponseEntity<String> collectAllHistory(
@@ -101,12 +88,6 @@ public class StockController {
             "current", s.current(),
             "total",   s.total()
         ));
-    }
-
-    // 종목 전체 조회
-    @GetMapping("/items")
-    public ResponseEntity<List<StockItemDto>> getAllItems() {
-        return ResponseEntity.ok(stockService.getAllItems());
     }
 
     // 최신 주가 목록

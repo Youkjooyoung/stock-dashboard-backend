@@ -32,6 +32,9 @@ build/
 ### VS Code ###
 .vscode/
 
+### 개인 학습 노트 ###
+learning-progress.md
+
 ### Eclipse ###
 bin/
 
@@ -39,8 +42,6 @@ bin/
 src/main/resources/application.properties
 src/main/resources/application.yml
 src/main/resources/application-local.properties
-src/main/resources/application-prod.properties
-!src/main/resources/application-prod.properties
 
 ### SSL Certificate ###
 *.p12

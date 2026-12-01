@@ -47,7 +47,7 @@ class SecurityConfigAuthorizationTest {
     void anonymousUserCannotStartCollection() throws Exception {
         mockMvc.perform(post("/api/stock/prices/005930/collect"))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(post("/api/stock/collect/range"))
+        mockMvc.perform(post("/api/stock/collect"))
                 .andExpect(status().isForbidden());
     }
 
@@ -63,7 +63,7 @@ class SecurityConfigAuthorizationTest {
     void adminCanStartCollection() throws Exception {
         mockMvc.perform(post("/api/stock/prices/005930/collect"))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/stock/collect/range"))
+        mockMvc.perform(post("/api/stock/collect"))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isOk());
@@ -88,8 +88,8 @@ class SecurityConfigAuthorizationTest {
         void collectTicker() {
         }
 
-        @PostMapping("/api/stock/collect/range")
-        void collectRange() {
+        @PostMapping("/api/stock/collect")
+        void collect() {
         }
     }
 }

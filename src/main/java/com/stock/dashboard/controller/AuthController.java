@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 로그인 전(또는 로그인 직후)에 쓰는 인증 API: 가입, 로그인, 토큰 갱신, 비밀번호 찾기, 본인인증, 소셜 로그인·연동.
- * 대부분 SecurityConfig 에서 permitAll 이다. /link/** 와 /verify-identity 는 로그인이 필요하다.
+ * 대부분 SecurityConfig 에서 permitAll 이다. /logout, /link/**, /verify-identity 는 로그인이 필요하다.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -86,7 +86,7 @@ public class AuthController {
     private static final Pattern OAUTH_STATE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{16,64}$");
 
     @GetMapping("/google/login")
-    public void googleLogin(@RequestParam(required = false) String state, HttpServletResponse response) throws Exception {
+    public void googleLogin(@RequestParam String state, HttpServletResponse response) throws Exception {
         response.sendRedirect(String.format(
             "https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=openid%%20email%%20profile&access_type=offline",
             googleClientId, googleRedirectUri
@@ -139,16 +139,15 @@ public class AuthController {
     }
 
     @GetMapping("/kakao/login")
-    public void kakaoLogin(@RequestParam(required = false) String state, HttpServletResponse response) throws Exception {
+    public void kakaoLogin(@RequestParam String state, HttpServletResponse response) throws Exception {
         response.sendRedirect(String.format(
             "https://kauth.kakao.com/oauth/authorize?client_id=%s&redirect_uri=%s&response_type=code",
             kakaoClientId, kakaoRedirectUri
         ) + stateParam(state));
     }
 
-    // 배포 순서 때문에 state 가 없는 예전 프론트 요청도 받는다. 검사는 state 를 만든 프론트가 한다.
+    // state 는 프론트가 만들고 콜백에서 검사한다(로그인 CSRF 방지). 서버는 형식만 확인해 그대로 넘긴다.
     private static String stateParam(String state) {
-        if (state == null) return "";
         if (!OAUTH_STATE_PATTERN.matcher(state).matches()) throw new BusinessException("잘못된 로그인 요청입니다.");
         return "&state=" + state;
     }
@@ -166,9 +165,8 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<String> logout(
-            @CookieValue(name = REFRESH_COOKIE, required = false) String cookieToken,
-            @RequestBody(required = false) Map<String, String> body) {
-        authService.logout(refreshTokenOf(cookieToken, body));
+            @CookieValue(name = REFRESH_COOKIE, required = false) String cookieToken) {
+        authService.logout(cookieToken);
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString())
                 .body("로그아웃 완료");
@@ -176,9 +174,8 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<Map<String, Object>> refresh(
-            @CookieValue(name = REFRESH_COOKIE, required = false) String cookieToken,
-            @RequestBody(required = false) Map<String, String> body) {
-        return withRefreshCookie(authService.refresh(refreshTokenOf(cookieToken, body)));
+            @CookieValue(name = REFRESH_COOKIE, required = false) String cookieToken) {
+        return withRefreshCookie(authService.refresh(cookieToken));
     }
 
     // ── 리프레시 토큰은 HttpOnly 쿠키로만 주고받는다 ─────────────────────────
@@ -201,12 +198,6 @@ public class AuthController {
             res.header(HttpHeaders.SET_COOKIE, refreshCookie(refreshToken.toString(), REFRESH_COOKIE_AGE).toString());
         }
         return res.body(body);
-    }
-
-    // 쿠키를 먼저 쓴다. 본문 값은 쿠키로 바꾸기 전 화면(배포 사이)을 위해 남겨 둔다(프론트 배포 뒤 삭제 가능).
-    private static String refreshTokenOf(String cookieToken, Map<String, String> body) {
-        if (cookieToken != null && !cookieToken.isBlank()) return cookieToken;
-        return body != null ? body.get("refreshToken") : null;
     }
 
     @PostMapping("/resend-verify")

@@ -49,7 +49,7 @@ class PortoneServiceTest {
     }
 
     @Test
-    @DisplayName("완료된 인증이면 이름·전화번호·생일을 돌려준다")
+    @DisplayName("완료된 인증이면 이름·전화번호를 돌려준다")
     void certified_returnsIdentity() throws Exception {
         stub(response(200, "{\"code\":0,\"response\":{\"certified\":true,\"name\":\"홍길동\","
                 + "\"phone\":\"01012345678\",\"birthday\":\"1990-01-01\"}}"));

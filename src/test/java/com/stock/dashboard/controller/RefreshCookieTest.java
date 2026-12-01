@@ -3,6 +3,7 @@ package com.stock.dashboard.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -91,5 +92,21 @@ class RefreshCookieTest {
                         Matchers.containsString("refresh_token="),
                         Matchers.containsString("Max-Age=0"))));
         verify(authService).logout("old-r");
+    }
+
+    @Test
+    @DisplayName("본문에 담은 리프레시 토큰은 쓰지 않는다(쿠키만)")
+    void refreshIgnoresBodyToken() throws Exception {
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"body-r\"}"));
+        verify(authService).refresh(null);
+    }
+
+    @Test
+    @DisplayName("[보안] 소셜 로그인 시작에 state 가 없으면 거부한다(로그인 CSRF)")
+    void socialLoginRequiresState() throws Exception {
+        mockMvc.perform(get("/api/auth/kakao/login")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/auth/google/login")).andExpect(status().isBadRequest());
     }
 }

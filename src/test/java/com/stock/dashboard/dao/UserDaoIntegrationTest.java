@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Date;
 import java.util.UUID;
 
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -49,11 +48,6 @@ class UserDaoIntegrationTest {
         dto.setAddress("서울");
         dto.setAddressDetail("101호");
         return dto;
-    }
-
-    @BeforeEach
-    void cleanDb() {
-        // MybatisTest 는 기본적으로 각 테스트 후 롤백. 추가 정리 불필요.
     }
 
     @Test
@@ -239,11 +233,11 @@ class UserDaoIntegrationTest {
 
         userDao.softDeleteUser(userId, "테스트 탈퇴");
         // 아직 14일이 안 지났으면 대상이 아니다.
-        assertThat(userDao.selectPurgeTargets()).noneMatch(u -> u.getUserId() == userId);
+        assertThat(userDao.selectPurgeTargets(14)).noneMatch(u -> u.getUserId() == userId);
         jdbc.update("UPDATE USERS SET DELETED_AT = NOW() - INTERVAL 15 DAY WHERE USER_ID = ?", userId);
         // JDBC 로 직접 바꾼 값은 MyBatis 1차 캐시가 모르므로 비운다(안 비우면 앞의 빈 조회 결과를 그대로 돌려준다).
         sqlSession.clearCache();
-        assertThat(userDao.selectPurgeTargets()).anyMatch(u -> u.getUserId() == userId && email.equals(u.getEmail()));
+        assertThat(userDao.selectPurgeTargets(14)).anyMatch(u -> u.getUserId() == userId && email.equals(u.getEmail()));
 
         userDao.hardDeleteUser(userId);
 

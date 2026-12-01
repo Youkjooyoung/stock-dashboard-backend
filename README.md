@@ -16,7 +16,7 @@
 | 데이터 | MySQL 8, MyBatis, Flyway |
 | 인증·보안 | Spring Security, JWT(Access·Refresh), Kakao·Google OAuth, PortOne 본인인증 |
 | 실시간 | WebSocket(STOMP + SockJS) |
-| 캐시·운영 | Spring Cache(메모리 / Redis 선택), Actuator, Prometheus |
+| 캐시·운영 | Spring Cache(서버 메모리), Actuator, Prometheus |
 | 외부 연동 | 공공데이터포털 주식시세, 네이버 뉴스, Claude API, Resend(메일), AWS S3 |
 | 빌드·배포 | Maven, GitHub Actions, AWS EC2 + nginx |
 
@@ -40,18 +40,19 @@
 
 ```
 src/main/java/com/stock/dashboard
-├── config/          # 캐시, 예외 처리, 외부 HTTP, 스케줄러, 웹소켓 인증 설정
+├── config/          # 캐시, 예외 처리, 외부 HTTP, 스케줄러, 웹소켓(STOMP) 설정·인증
 ├── controller/      # REST API, STOMP 메시지 처리
 ├── service/         # 비즈니스 로직 (회원, 시세, 알림, AI, 외부 연동)
 ├── dao/  dto/       # MyBatis 매퍼 인터페이스, 요청·응답 객체
 ├── exception/       # BusinessException (사용자에게 보여줄 오류)
-├── scheduler/       # 시세 수집, 가격 알림 검사
-├── SecurityConfig.java  JwtUtil.java  JwtAuthFilter.java  WebSocketConfig.java
+├── scheduler/       # 시세 수집, 가격 알림 검사, 탈퇴 회원 삭제
+├── security/        # SecurityConfig, JWT 발급·검증(JwtUtil, JwtAuthFilter), 토큰 해시
+└── validation/      # 입력값 검사(InputValidator)
 src/main/resources
 ├── mapper/          # MyBatis SQL
 ├── db/migration/    # Flyway 마이그레이션 (V1__baseline.sql ...)
 └── application-prod.properties   # 모든 값은 환경변수로 주입
-sql/                 # Flyway 도입 전 수동 마이그레이션 기록 (참고용)
+sql/                 # 운영에 손으로 먼저 적용한 SQL (V7~V11 리팩토링용)
 ```
 
 ---

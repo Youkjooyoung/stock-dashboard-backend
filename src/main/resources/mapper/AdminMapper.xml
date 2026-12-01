@@ -5,10 +5,7 @@
 <mapper namespace="com.stock.dashboard.dao.AdminDao">
 
     <select id="selectAllUsers" resultType="com.stock.dashboard.dto.AdminUserDto">
-        SELECT USER_ID, EMAIL, NAME, NICKNAME,
-               CASE WHEN PHONE IS NULL OR CHAR_LENGTH(PHONE) &lt; 8 THEN PHONE
-                    ELSE CONCAT(LEFT(PHONE, 3), '****', RIGHT(PHONE, 4)) END AS PHONE,
-               EMAIL_VERIFIED, ACCOUNT_LOCKED, LOGIN_FAIL_CNT, ROLE, CREATED_AT
+        SELECT USER_ID, EMAIL, NAME, NICKNAME, EMAIL_VERIFIED, ACCOUNT_LOCKED, ROLE, CREATED_AT
         FROM USERS
         WHERE DELETED_AT IS NULL
         ORDER BY CREATED_AT DESC

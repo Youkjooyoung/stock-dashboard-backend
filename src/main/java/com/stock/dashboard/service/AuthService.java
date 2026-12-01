@@ -87,7 +87,7 @@ public class AuthService {
     }
 
     /**
-     * 이메일 로그인. 비밀번호를 5번 틀리면 15분 잠긴다(잠금 계산은 UserMapper.updateLoginFail).
+     * 이메일 로그인. 같은 IP 에서 5번 틀리면 그 IP 를 15분 막고, 계정은 누적 20번 실패하면 15분 잠긴다(UserMapper.updateLoginFail).
      * 성공하면 액세스·리프레시 토큰과 사용자 정보를 돌려준다.
      */
     public Map<String, String> login(UserLoginRequest req, String clientIp) {
@@ -98,7 +98,7 @@ public class AuthService {
 
         // 같은 IP 에서 같은 계정으로 5번 틀리면 그 IP 만 15분 막는다.
         // 계정 자체를 5번에 잠그면 남이 내 이메일로 일부러 틀려 내 계정을 계속 잠글 수 있었다.
-        // 여러 IP 로 나눈 대입 공격은 계정 누적 실패(ACCOUNT_LOCK_THRESHOLD, UserMapper.updateLoginFail)로 막는다.
+        // 여러 IP 로 나눈 대입 공격은 계정 누적 실패(20번, UserMapper.updateLoginFail)로 막는다.
         String throttleKey = String.valueOf(req.getEmail()).toLowerCase() + "|" + clientIp;
         if (loginFailLimiter.count(throttleKey) >= MAX_LOGIN_FAILURES)
             throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);

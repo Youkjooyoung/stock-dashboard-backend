@@ -1,8 +1,0 @@
-target/
-.git/
-.idea/
-.vscode/
-*.iml
-HELP.md
-README.md
-AGENTS.md

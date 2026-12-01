@@ -16,7 +16,7 @@ import com.stock.dashboard.service.InquiryService;
 
 import lombok.RequiredArgsConstructor;
 
-/** 1:1 문의(본인 것만). 답변은 AdminController 의 /api/admin/inquiries. */
+/** 1:1 문의(본인 것만). 답변은 AdminContentController 의 /api/admin/inquiries. */
 @RestController
 @RequestMapping("/api/inquiries")
 @RequiredArgsConstructor

@@ -7,7 +7,6 @@ import java.util.Date;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -105,8 +104,6 @@ class JwtUtilTest {
         String token = other.generateAccessToken("user@test.com", "USER");
 
         assertThat(jwtUtil.validateAccessToken(token)).isFalse();
-        // 필드 참조만으로도 재접근 가능한지 확인 (테스트 용도)
-        ReflectionTestUtils.getField(jwtUtil, "accessKey");
     }
 
     @Test

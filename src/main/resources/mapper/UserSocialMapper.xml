@@ -15,7 +15,7 @@
     </insert>
 
     <select id="selectByUserId" resultType="com.stock.dashboard.dto.UserSocialDto">
-        SELECT SOCIAL_ID, USER_ID, PROVIDER, PROVIDER_EMAIL, CREATED_AT
+        SELECT USER_ID, PROVIDER, PROVIDER_EMAIL, CREATED_AT
         FROM USER_SOCIAL
         WHERE USER_ID = #{userId}
     </select>
@@ -27,7 +27,7 @@
     </select>
 
     <select id="selectByProviderAndEmail" resultType="com.stock.dashboard.dto.UserSocialDto">
-        SELECT SOCIAL_ID, USER_ID, PROVIDER, PROVIDER_EMAIL, CREATED_AT
+        SELECT USER_ID, PROVIDER, PROVIDER_EMAIL, CREATED_AT
         FROM USER_SOCIAL
         WHERE PROVIDER = #{provider} AND PROVIDER_EMAIL = #{providerEmail}
     </select>    

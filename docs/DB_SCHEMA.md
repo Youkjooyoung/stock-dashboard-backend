@@ -191,7 +191,7 @@ erDiagram
 | V8 | 2026-12-01 | 정규화: 포트폴리오·가격알림·채팅의 티커/종목명 → ITEM_ID, 채팅·본인인증 기록·공지의 이메일 → USER_ID, 채팅 시각 UTC → DB 시간대 |
 | V9 | 2026-12-01 | FK 삭제 규칙 통일, NOT NULL·CHECK, 중복 인덱스 제거, 키 이름 통일 |
 | V10 | 2026-12-01 | 메일 링크 토큰을 USERS 에서 USER_TOKEN(해시)으로 분리 |
-| V11 | 2026-12-01 | STOCK_PRICE 유니크 키(운영은 `sql/V20261201_stock_price_refactor.sql` 로 먼저 수동 적용, V11 은 빈 DB 에서만 실행) |
+| V11 | 2026-12-01 | STOCK_PRICE 유니크 키(운영은 `sql/V20261201_stock_price_refactor.sql` 로 먼저 수동 적용, V11 은 키가 이미 있으면 남은 옛 인덱스만 정리하고 넘어간다) |
 
 ### 운영 적용 순서(V7~V11)
 

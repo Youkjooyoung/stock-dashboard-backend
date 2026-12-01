@@ -27,7 +27,7 @@ public class AccountPurgeService {
     private final UserDao   userDao;
 
     public List<UserDto> findExpired() {
-        return userDao.selectPurgeTargets();
+        return userDao.selectPurgeTargets(IdentityService.RECOVERY_DAYS);
     }
 
     /** 회원 한 명을 파기한다. */
@@ -37,12 +37,10 @@ public class AccountPurgeService {
         userDao.hardDeleteUser(user.getUserId());
 
         // 프로필 사진 삭제는 실패해도 DB 파기는 진행한다(사진 주소는 이미 DB 에서 사라져 아무도 연결할 수 없다).
-        if (imageUrl != null && imageUrl.contains("amazonaws.com")) {
-            try {
-                s3Service.delete(imageUrl);
-            } catch (Exception e) {
-                log.warn("[파기] 프로필 사진 삭제 실패 userId={}: {}", user.getUserId(), e.getMessage());
-            }
+        try {
+            s3Service.delete(imageUrl);
+        } catch (Exception e) {
+            log.warn("[파기] 프로필 사진 삭제 실패 userId={}: {}", user.getUserId(), e.getMessage());
         }
         log.info("[파기] 탈퇴 회원 개인정보 파기 userId={}", user.getUserId());
     }

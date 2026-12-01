@@ -177,7 +177,8 @@ class AbuseAndValidationTest {
         private final PortfolioDao portfolioDao = mock(PortfolioDao.class);
         private final UserDao userDao = mock(UserDao.class);
         private final StockDao stockDao = mock(StockDao.class);
-        private final PortfolioService service = new PortfolioService(portfolioDao, stockDao, userDao);
+        private final PortfolioService service = new PortfolioService(portfolioDao, stockDao,
+                new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
 
         private void stubSamsung() {
             StockItemDto samsung = new StockItemDto();
