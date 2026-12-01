@@ -39,8 +39,9 @@
         FROM USERS
     </select>
 
+    <!-- 아래 Map 조회는 컬럼 이름이 그대로 JSON 키가 되므로 모두 camelCase 별칭을 붙인다(관리자 화면이 이 이름으로 읽는다). -->
     <select id="selectTopWatchlist" resultType="java.util.HashMap">
-        SELECT I.TICKER, I.ITEM_NM AS name, COUNT(W.ITEM_ID) AS cnt
+        SELECT I.TICKER AS ticker, I.ITEM_NM AS name, COUNT(*) AS cnt
         FROM USER_WATCHLIST W
         JOIN STOCK_ITEM I ON W.ITEM_ID = I.ITEM_ID
         GROUP BY W.ITEM_ID, I.TICKER, I.ITEM_NM
@@ -49,22 +50,28 @@
     </select>
 
     <select id="selectAllAlerts" resultType="java.util.HashMap">
-        SELECT A.ALERT_ID, U.EMAIL, A.TICKER, A.STOCK_NAME, A.TARGET_PRICE,
-               A.ALERT_TYPE, A.IS_TRIGGERED, A.CREATED_AT
+        SELECT A.ALERT_ID AS alertId, A.USER_ID AS userId, U.EMAIL AS email,
+               I.TICKER AS ticker, I.ITEM_NM AS stockName, A.TARGET_PRICE AS targetPrice,
+               A.ALERT_TYPE AS alertType, A.IS_TRIGGERED AS isTriggered, A.CREATED_AT AS createdAt
         FROM PRICE_ALERT A
         JOIN USERS U ON A.USER_ID = U.USER_ID
+        JOIN STOCK_ITEM I ON I.ITEM_ID = A.ITEM_ID
         ORDER BY A.CREATED_AT DESC
     </select>
 
+    <!-- 파기된 회원의 메시지는 USER_ID 가 비어 이메일도 비어 있다. -->
     <select id="selectAllChats" resultType="java.util.HashMap">
-        SELECT MSG_ID, USER_EMAIL, TICKER, LEFT(CONTENT, 50) AS content, CREATED_AT
-        FROM CHAT_MESSAGE
-        ORDER BY CREATED_AT DESC
+        SELECT C.MSG_ID AS msgId, U.EMAIL AS userEmail, I.TICKER AS ticker,
+               LEFT(C.CONTENT, 50) AS content, C.CREATED_AT AS createdAt
+        FROM CHAT_MESSAGE C
+        JOIN STOCK_ITEM I ON I.ITEM_ID = C.ITEM_ID
+        LEFT JOIN USERS U ON U.USER_ID = C.USER_ID
+        ORDER BY C.CREATED_AT DESC
         LIMIT 500
     </select>
 
     <select id="selectAllStocks" resultType="java.util.HashMap">
-        SELECT TICKER, ITEM_NM AS name, MARKET, CREATED_AT
+        SELECT TICKER AS ticker, ITEM_NM AS name, MARKET AS market, CREATED_AT AS createdAt
         FROM STOCK_ITEM
         ORDER BY CREATED_AT DESC
     </select>

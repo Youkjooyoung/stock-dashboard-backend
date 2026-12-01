@@ -18,5 +18,6 @@ public interface InquiryDao {
 
 	int answer(@Param("inquiryId") long inquiryId, @Param("answer") String answer);
 
-	int deleteByUserId(int userId);
+	/** 답변 알림 메일용: 문의 제목과 작성자 이메일(USER_EMAIL) */
+	InquiryDto selectWithEmail(long inquiryId);
 }

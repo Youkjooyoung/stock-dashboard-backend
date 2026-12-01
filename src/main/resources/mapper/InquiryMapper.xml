@@ -33,8 +33,11 @@
         WHERE INQUIRY_ID = #{inquiryId}
     </update>
 
-    <delete id="deleteByUserId">
-        DELETE FROM INQUIRY WHERE USER_ID = #{param1}
-    </delete>
+    <select id="selectWithEmail" resultType="com.stock.dashboard.dto.InquiryDto">
+        SELECT Q.INQUIRY_ID, Q.TITLE, U.EMAIL AS USER_EMAIL
+        FROM INQUIRY Q
+        JOIN USERS U ON U.USER_ID = Q.USER_ID
+        WHERE Q.INQUIRY_ID = #{param1}
+    </select>
 
 </mapper>

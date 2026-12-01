@@ -41,6 +41,7 @@ class AuthServiceTest {
     @Mock private PortoneService  portoneService;
     @Mock private RefreshTokenDao refreshTokenDao;
     @Mock private UserDao         userDao;
+    @Mock private UserTokenService userTokenService;
 
     @InjectMocks
     private AuthService authService;
@@ -206,6 +207,7 @@ class AuthServiceTest {
             req.setPhone("01012345678");
             req.setImpUid("imp_1");
             when(portoneService.getCertification("imp_1")).thenReturn(cert("홍길동", "010-1234-5678"));
+            when(userTokenService.issue(anyInt(), eq(UserTokenService.EMAIL_VERIFY), any())).thenReturn("verify-token");
 
             authService.signup(req);
 
@@ -213,7 +215,11 @@ class AuthServiceTest {
             verify(userDao).insertUser(saved.capture());
             assertThat(saved.getValue().getName()).isEqualTo("홍길동");
             assertThat(saved.getValue().getPhone()).isEqualTo("01012345678");
-            verify(emailService).sendVerificationEmail(eq("new@test.com"), anyString());
+            verify(emailService).sendVerificationEmail("new@test.com", "verify-token");
+            // 회원을 먼저 넣고 그 USER_ID 로 본인인증 사용 기록을 남긴다(같은 트랜잭션).
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(userDao, identityService);
+            order.verify(userDao).insertUser(any());
+            order.verify(identityService).consumeCertification(eq("imp_1"), anyInt(), eq("SIGNUP"));
         }
     }
 
@@ -376,13 +382,37 @@ class AuthServiceTest {
         @Test
         @DisplayName("비밀번호를 재설정하면 기존 리프레시 토큰을 모두 끊는다")
         void resetPassword_revokesRefreshTokens() {
-            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
-            user.setPasswordResetExpiry(new Date(System.currentTimeMillis() + 60_000));
-            when(userDao.findByPasswordResetToken("t")).thenReturn(user);
+            when(userTokenService.find(UserTokenService.PASSWORD_RESET, "t")).thenReturn(token(1, 60_000));
 
             authService.resetPassword("t", "NewPass@1");
 
+            verify(userDao).updatePassword(any());
+            verify(userTokenService).delete(1, UserTokenService.PASSWORD_RESET);
             verify(refreshTokenDao).deleteByUserId(1);
+        }
+
+        @Test
+        @DisplayName("만료된 재설정 링크로는 비밀번호를 바꿀 수 없다")
+        void resetPassword_rejectsExpired() {
+            when(userTokenService.find(UserTokenService.PASSWORD_RESET, "t")).thenReturn(token(1, -1_000));
+
+            assertThatThrownBy(() -> authService.resetPassword("t", "NewPass@1")).hasMessageContaining("만료");
+            verify(userDao, never()).updatePassword(any());
+        }
+
+        @Test
+        @DisplayName("인증 메일 링크: 유효하면 인증 처리하고 토큰을 지우며, 만료·없는 토큰은 false")
+        void verifyEmail_checksToken() {
+            when(userTokenService.find(UserTokenService.EMAIL_VERIFY, "ok")).thenReturn(token(3, 60_000));
+            when(userTokenService.find(UserTokenService.EMAIL_VERIFY, "old")).thenReturn(token(4, -1_000));
+
+            assertThat(authService.verifyEmail("ok")).isTrue();
+            verify(userDao).updateEmailVerified(3);
+            verify(userTokenService).delete(3, UserTokenService.EMAIL_VERIFY);
+
+            assertThat(authService.verifyEmail("old")).isFalse();
+            assertThat(authService.verifyEmail("none")).isFalse();
+            verify(userDao, never()).updateEmailVerified(4);
         }
 
         @Test
@@ -399,6 +429,7 @@ class AuthServiceTest {
         @DisplayName("같은 회원에게는 1시간에 3통까지만 보낸다(메일 폭탄 방지)")
         void forgotPassword_limitsPerUser() throws Exception {
             when(userDao.findByEmail("me@test.com")).thenReturn(activeUser("me@test.com", "P@ssw0rd!"));
+            when(userTokenService.issue(1, UserTokenService.PASSWORD_RESET, UserTokenService.PASSWORD_RESET_TTL)).thenReturn("reset-token");
 
             for (int i = 0; i < 5; i++) authService.forgotPassword("me@test.com");
 
@@ -414,5 +445,12 @@ class AuthServiceTest {
 
             verify(emailService, never()).sendVerificationEmail(anyString(), anyString());
         }
+    }
+
+    private static com.stock.dashboard.dto.UserTokenDto token(int userId, long expiresInMs) {
+        com.stock.dashboard.dto.UserTokenDto t = new com.stock.dashboard.dto.UserTokenDto();
+        t.setUserId(userId);
+        t.setExpiresAt(new Date(System.currentTimeMillis() + expiresInMs));
+        return t;
     }
 }

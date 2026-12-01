@@ -22,14 +22,7 @@ public interface UserDao {
 
 	UserDto findByEmail(String email);
 
-	UserDto findByEmailVerifyToken(String token);
-
-	UserDto findByPasswordResetToken(String token);
-
-	void updatePasswordResetToken(UserDto dto);
-
-	void clearPasswordResetToken(int userId);
-
+	/** 생성된 USER_ID 를 dto.userId 에 채운다. */
 	int insertUser(UserDto dto);
 
 	void insertWatchlist(int userId, int itemId);
@@ -40,9 +33,7 @@ public interface UserDao {
 
 	List<Integer> selectWatchlist(int userId);
 
-	void updateEmailVerified(String token);
-
-	void updateEmailVerifyToken(UserDto dto);
+	void updateEmailVerified(int userId);
 
 	void updateLoginFail(String email);
 
@@ -69,14 +60,7 @@ public interface UserDao {
 	// ── 탈퇴 후 복구 기간(14일)이 지난 회원의 개인정보 파기(AccountPurgeService) ──
 	List<UserDto> selectPurgeTargets();
 
-	void purgeWatchlist(int userId);
-
-	void purgePriceAlerts(int userId);
-
-	void anonymizeChatMessages(String email);
-
-	void clearCertificationEmail(String email);
-
+	/** 소유 데이터는 FK CASCADE, 채팅·인증 이력은 SET NULL 로 함께 정리된다. */
 	void hardDeleteUser(int userId);
 
 	String findInvestStyle(String email);

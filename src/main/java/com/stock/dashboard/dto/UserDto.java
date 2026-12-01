@@ -15,11 +15,8 @@ public class UserDto {
 	private String address;
 	private String addressDetail;
 	private String impUid;
-	private String passwordResetToken;
-	private Date passwordResetExpiry;
 	private String role;
 	private String emailVerified;
-	private String emailVerifyToken;
 	private int loginFailCnt;
 	private String accountLocked;
 	private Date lockedUntil;

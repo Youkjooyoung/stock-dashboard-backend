@@ -77,7 +77,7 @@ class AbuseAndValidationTest {
         private final UserDao userDao = mock(UserDao.class);
         private final RefreshTokenDao refreshTokenDao = mock(RefreshTokenDao.class);
         private final AdminService adminService =
-                new AdminService(adminDao, mock(EmailService.class), userDao, refreshTokenDao);
+                new AdminService(adminDao, mock(EmailService.class), userDao, refreshTokenDao, mock(UserTokenService.class));
 
         @Test
         @DisplayName("자기 자신의 권한은 바꿀 수 없다")
@@ -155,7 +155,7 @@ class AbuseAndValidationTest {
         }
 
         @Test
-        @DisplayName("종목 ID·이름은 요청 값이 아니라 DB 값으로 저장한다")
+        @DisplayName("종목은 요청 값이 아니라 DB 의 ITEM_ID 로 저장한다(이름·티커는 조회 때 STOCK_ITEM 에서)")
         void usesServerStockInfo() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             StockItemDto item = new StockItemDto();
@@ -167,7 +167,6 @@ class AbuseAndValidationTest {
             ArgumentCaptor<PriceAlertDto> saved = ArgumentCaptor.forClass(PriceAlertDto.class);
             verify(alertDao).insertAlert(saved.capture());
             assertThat(saved.getValue().getItemId()).isEqualTo(7);
-            assertThat(saved.getValue().getStockName()).isEqualTo("삼성전자");
             assertThat(saved.getValue().getUserId()).isEqualTo(1);
         }
     }
@@ -177,7 +176,14 @@ class AbuseAndValidationTest {
     class PortfolioTest {
         private final PortfolioDao portfolioDao = mock(PortfolioDao.class);
         private final UserDao userDao = mock(UserDao.class);
-        private final PortfolioService service = new PortfolioService(portfolioDao, userDao);
+        private final StockDao stockDao = mock(StockDao.class);
+        private final PortfolioService service = new PortfolioService(portfolioDao, stockDao, userDao);
+
+        private void stubSamsung() {
+            StockItemDto samsung = new StockItemDto();
+            samsung.setItemId(7); samsung.setTicker("005930"); samsung.setItemNm("삼성전자");
+            when(stockDao.selectItemByTicker("005930")).thenReturn(samsung);
+        }
 
         private PortfolioDto item(double qty, long price, String date) {
             PortfolioDto dto = new PortfolioDto();
@@ -193,6 +199,7 @@ class AbuseAndValidationTest {
         @DisplayName("음수 수량·DB 범위를 넘는 매수가·미래 매수일은 500 대신 안내로 막는다")
         void rejectsBadValues() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
+            stubSamsung();
             String tomorrow = LocalDate.now().plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(-1, 1000, "20240101"))).hasMessageContaining("보유수량");
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 3_000_000_000L, "20240101"))).hasMessageContaining("매수가");
@@ -202,18 +209,32 @@ class AbuseAndValidationTest {
         }
 
         @Test
-        @DisplayName("정상 값은 저장한다")
+        @DisplayName("정상 값은 STOCK_ITEM 의 ITEM_ID 로 저장한다")
         void savesValid() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             when(portfolioDao.selectByUserId(1)).thenReturn(List.of());
+            stubSamsung();
             service.addPortfolio("me@test.com", item(10, 72000, "20240102"));
-            verify(portfolioDao).insertPortfolio(any());
+            ArgumentCaptor<PortfolioDto> saved = ArgumentCaptor.forClass(PortfolioDto.class);
+            verify(portfolioDao).insertPortfolio(saved.capture());
+            assertThat(saved.getValue().getItemId()).isEqualTo(7);
+            assertThat(saved.getValue().getUserId()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("수집하지 않는 종목은 담을 수 없다")
+        void rejectsUnknownStock() {
+            when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
+            assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, "20240102")))
+                    .hasMessageContaining("수집 중인 종목만");
+            verify(portfolioDao, never()).insertPortfolio(any());
         }
 
         @Test
         @DisplayName("100개를 넘으면 거부한다")
         void rejectsOverLimit() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
+            stubSamsung();
             when(portfolioDao.selectByUserId(1)).thenReturn(Collections.nCopies(100, new PortfolioDto()));
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, "20240102"))).hasMessageContaining("최대 100개");
         }

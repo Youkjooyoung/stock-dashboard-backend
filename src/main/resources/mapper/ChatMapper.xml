@@ -5,22 +5,34 @@
 <mapper namespace="com.stock.dashboard.dao.ChatDao">
 
     <insert id="insertMessage" parameterType="com.stock.dashboard.dto.ChatMessageDto">
-        INSERT INTO CHAT_MESSAGE (TICKER, USER_EMAIL, NICKNAME, CONTENT, CREATED_AT)
-        VALUES (#{ticker}, #{userEmail}, #{nickname}, #{content}, UTC_TIMESTAMP())
+        INSERT INTO CHAT_MESSAGE (ITEM_ID, USER_ID, CONTENT, CREATED_AT)
+        VALUES (#{itemId}, #{senderId}, #{content}, NOW())
     </insert>
 
+    <!--
+        닉네임은 보낼 때 복사하지 않고 지금 USERS 값을 쓴다. 탈퇴(DELETED_AT)했거나 파기돼 USER_ID 가 비었으면 "탈퇴한 회원".
+        CREATED_AT 은 DB 시간대(NOW())로 저장하고, 화면에는 UTC(ISO, Z)로 보낸다.
+        DB 시간대와 UTC 의 차이는 15분 단위로 반올림해 뺀다(V8 에서 옮길 때와 같은 계산).
+    -->
     <select id="selectRecentMessages" resultType="com.stock.dashboard.dto.ChatMessageDto">
         SELECT MSG_ID, TICKER, SENDER_ID, NICKNAME, CONTENT, CREATED_AT FROM (
-            SELECT C.MSG_ID, C.TICKER, U.USER_ID AS SENDER_ID, C.NICKNAME, C.CONTENT,
-                   DATE_FORMAT(C.CREATED_AT, '%Y-%m-%dT%H:%i:%s.000Z') AS CREATED_AT,
+            SELECT C.MSG_ID,
+                   I.TICKER,
+                   CASE WHEN U.DELETED_AT IS NULL THEN U.USER_ID END AS SENDER_ID,
+                   CASE WHEN U.USER_ID IS NULL OR U.DELETED_AT IS NOT NULL THEN '탈퇴한 회원'
+                        ELSE COALESCE(U.NICKNAME, CONCAT('회원', U.USER_ID)) END AS NICKNAME,
+                   C.CONTENT,
+                   DATE_FORMAT(C.CREATED_AT - INTERVAL ROUND(TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) / 900) * 900 SECOND,
+                               '%Y-%m-%dT%H:%i:%s.000Z') AS CREATED_AT,
                    C.CREATED_AT AS RAW_CREATED_AT
             FROM CHAT_MESSAGE C
-            LEFT JOIN USERS U ON U.EMAIL = C.USER_EMAIL
-            WHERE C.TICKER = #{ticker}
-            ORDER BY RAW_CREATED_AT DESC
+            JOIN STOCK_ITEM I ON I.ITEM_ID = C.ITEM_ID
+            LEFT JOIN USERS U ON U.USER_ID = C.USER_ID
+            WHERE I.TICKER = #{ticker}
+            ORDER BY C.CREATED_AT DESC, C.MSG_ID DESC
             LIMIT #{limit}
         ) AS recent
-        ORDER BY RAW_CREATED_AT ASC
+        ORDER BY RAW_CREATED_AT ASC, MSG_ID ASC
     </select>
 
 </mapper>

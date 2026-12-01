@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import com.stock.dashboard.dao.NoticeDao;
+import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.NoticeDto;
+import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.exception.BusinessException;
 
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ public class NoticeService {
     private static final Set<String> SOURCES = Set.of("ADMIN", "SYSTEM");
 
     private final NoticeDao noticeDao;
+    private final UserDao   userDao;
 
     public List<NoticeDto> list() {
         return noticeDao.selectRecent(LIST_LIMIT);
@@ -44,7 +47,8 @@ public class NoticeService {
         String src = source == null ? "ADMIN" : source;
         if (!SOURCES.contains(src)) throw new BusinessException("작성 주체는 ADMIN 또는 SYSTEM 이어야 합니다.");
         dto.setSource(src);
-        dto.setCreatedBy(adminEmail);
+        UserDto admin = adminEmail == null ? null : userDao.findByEmail(adminEmail);
+        dto.setCreatedBy(admin == null ? null : (long) admin.getUserId());
         noticeDao.insertNotice(dto);
         return dto;
     }

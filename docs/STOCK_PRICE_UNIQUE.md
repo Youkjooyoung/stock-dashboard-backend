@@ -1,3 +1,5 @@
+> **2026-12-01:** 이 작업은 DB 리팩토링에 포함됐다. 운영은 `sql/V20261201_stock_price_refactor.sql`(중복 정리 + 유니크 키 + 이름 통일)을 배포 전에 실행하고, Flyway `V11__stock_price_unique.sql`은 키가 없을 때만(빈 DB) 같은 결과를 만든다. 아래는 예전 안내다. 순서는 `docs/DB_SCHEMA.md` 참고.
+
 # STOCK_PRICE 중복 방지 유니크 키 (수동 적용)
 
 코드(`StockService.savePrice`)가 시세 저장을 한 줄로 세워 새 중복은 생기지 않는다.

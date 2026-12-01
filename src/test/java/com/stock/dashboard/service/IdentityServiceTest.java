@@ -253,7 +253,7 @@ class IdentityServiceTest {
         void recover_rejectsReusedCertification() throws Exception {
             when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(1000L));
             when(portoneService.getCertification("imp_1")).thenReturn(cert("홍길동", "01012345678"));
-            when(certificationUseDao.insertUse("imp_1", "me@test.com", "RECOVER"))
+            when(certificationUseDao.insertUse("imp_1", 1, "RECOVER"))
                     .thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
 
             assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "imp_1"))
@@ -271,7 +271,7 @@ class IdentityServiceTest {
             Map<String, String> res = identityService.recoverAccount("me@test.com", "imp_1");
 
             assertThat(res.get("message")).contains("복구");
-            verify(certificationUseDao).insertUse("imp_1", "me@test.com", "RECOVER");
+            verify(certificationUseDao).insertUse("imp_1", 1, "RECOVER");
             verify(userDao).updatePassword(deleted);
             verify(userDao).restoreUser(1);
             verify(userDao).updateForcePwChange(1, "Y");
@@ -468,7 +468,7 @@ class IdentityServiceTest {
         void verifyIdentity_rejectsReusedCertification() throws Exception {
             when(userDao.findByEmail("me@test.com")).thenReturn(activeUser("me@test.com", "P@ssw0rd!"));
             when(portoneService.getCertification("imp_1")).thenReturn(cert("홍길동", "01012345678"));
-            when(certificationUseDao.insertUse("imp_1", "me@test.com", "VERIFY"))
+            when(certificationUseDao.insertUse("imp_1", 1, "VERIFY"))
                     .thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
 
             assertThatThrownBy(() -> identityService.verifyIdentityForAction("me@test.com", "imp_1"))
@@ -489,7 +489,7 @@ class IdentityServiceTest {
             assertThat(identityService.verifyIdentityForAction("kakao_1@kakao.com", "imp_2"))
                     .containsEntry("verifyToken", "vt");
             verify(userDao).updateIdentity(1, "홍길동", "01012345678");
-            verify(certificationUseDao).insertUse("imp_2", "kakao_1@kakao.com", "VERIFY");
+            verify(certificationUseDao).insertUse("imp_2", 1, "VERIFY");
         }
 
         @Test

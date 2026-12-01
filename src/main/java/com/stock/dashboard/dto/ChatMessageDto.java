@@ -13,7 +13,7 @@ public class ChatMessageDto {
 	private String ticker;
 	// 내 메시지 구분용 공개 ID. 이메일 대신 사용한다.
 	private Integer senderId;
-	// DB 저장용. 다른 사용자에게 이메일이 노출되지 않도록 JSON 응답에서는 뺀다.
+	// DB 저장용(STOCK_ITEM.ITEM_ID). 화면은 ticker 를 쓴다.
 	@JsonIgnore
-	private String userEmail;
+	private Integer itemId;
 }
