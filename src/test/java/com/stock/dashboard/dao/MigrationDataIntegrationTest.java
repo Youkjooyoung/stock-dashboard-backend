@@ -3,12 +3,16 @@ package com.stock.dashboard.dao;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Connection;
+
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 import com.stock.dashboard.security.TokenHasher;
 
@@ -33,11 +37,18 @@ class MigrationDataIntegrationTest {
     }
 
     @Test
-    @DisplayName("예전 형태의 행이 ITEM_ID·USER_ID·DATE·해시 토큰으로 옮겨진다")
-    void migratesLegacyRows() {
+    @DisplayName("운영과 같은 V6 DB(자동 인덱스 없음·시세 중복)에서 수동 스크립트 → V7~V11 이 데이터를 제대로 옮긴다")
+    void migratesLegacyRows() throws Exception {
         DriverManagerDataSource ds = dataSource("migration_ok");
         flyway(ds, "6").migrate();
         JdbcTemplate jdbc = new JdbcTemplate(ds);
+        // 운영(2026-12-01 진단)에는 FK 용 자동 인덱스가 없다. V2 인덱스가 생길 때 MySQL 이 지웠다. 빈 DB 에만 있는 것을 같게 맞춘다.
+        for (String sql : new String[] {
+                "ALTER TABLE USER_WATCHLIST DROP INDEX USER_ID", "ALTER TABLE USER_WATCHLIST DROP INDEX ITEM_ID",
+                "ALTER TABLE PRICE_ALERT DROP INDEX USER_ID", "ALTER TABLE portfolio DROP INDEX fk_portfolio_user",
+                "ALTER TABLE STOCK_PRICE DROP INDEX ITEM_ID" }) {
+            jdbc.execute(sql);
+        }
 
         jdbc.update("INSERT INTO USERS (EMAIL, PASSWORD, NICKNAME, EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN, PASSWORD_RESET_TOKEN, PASSWORD_RESET_EXPIRY, profile_image_url) "
                 + "VALUES ('a@test.com', 'x', '개미', 'N', 'verify-raw', 'reset-raw', NOW() + INTERVAL 1 HOUR, 'https://img')");
@@ -55,8 +66,24 @@ class MigrationDataIntegrationTest {
         jdbc.update("INSERT INTO CERTIFICATION_USE (IMP_UID, USER_EMAIL, PURPOSE) VALUES ('imp_2', NULL, 'VERIFY')");
         jdbc.update("INSERT INTO NOTICE (TITLE, CONTENT, CREATED_BY) VALUES ('점검', '내용', 'admin')");
         jdbc.update("INSERT INTO USER_SOCIAL (user_id, provider, provider_email) VALUES (?, 'KAKAO', 'k@kakao.com')", userId);
+        jdbc.update("INSERT INTO USER_WATCHLIST (USER_ID, ITEM_ID) VALUES (?, ?)", userId, itemId);
+        // 시세 중복 2건 + 거래일 없는 행 1건: 수동 스크립트가 1건만 남겨야 한다
+        jdbc.update("INSERT INTO STOCK_PRICE (ITEM_ID, CLOSE_PRICE, TRADE_DATE) VALUES (?, 100, '2026-01-02'), (?, 101, '2026-01-02'), (?, 102, NULL)",
+                itemId, itemId, itemId);
 
+        // 운영 순서 그대로: 수동 스크립트(시세 정리) → 배포(Flyway V7~V11)
+        try (Connection conn = ds.getConnection()) {
+            ScriptUtils.executeSqlScript(conn, new FileSystemResource("sql/V20261201_stock_price_refactor.sql"));
+        }
         flyway(ds, "latest").migrate();
+
+        // 시세: 먼저 넣은 행만 남고 거래일 없는 행은 지워졌다. 유니크 키로 같은 날 두 번 넣을 수 없다.
+        assertThat(jdbc.queryForObject("SELECT CLOSE_PRICE FROM STOCK_PRICE WHERE ITEM_ID = ?", Long.class, itemId)).isEqualTo(100L);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO STOCK_PRICE (ITEM_ID, CLOSE_PRICE, TRADE_DATE) VALUES (?, 1, '2026-01-02')", itemId))
+                .hasMessageContaining("UK_STOCK_PRICE_ITEM_DATE");
+        // 관심종목 FK 가 CASCADE 로 다시 걸렸다
+        assertThat(jdbc.queryForObject("SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() "
+                + "AND CONSTRAINT_NAME = 'FK_USER_WATCHLIST_USER'", String.class)).isEqualTo("CASCADE");
 
         // 포트폴리오: ITEM_ID 로 연결, 매수일 DATE, 예전 종목명 컬럼은 사라짐
         assertThat(jdbc.queryForObject("SELECT ITEM_ID FROM PORTFOLIO WHERE USER_ID = ?", Long.class, userId)).isEqualTo(itemId);

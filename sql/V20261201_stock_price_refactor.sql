@@ -18,8 +18,12 @@ DELETE FROM STOCK_PRICE WHERE TRADE_DATE IS NULL;
 
 -- 3) 키·제약(V11 과 같은 이름). FK 는 잠깐 내렸다 다시 건다. 기존 FK 가 있던 데이터라 검사를 꺼도 정합성은 같다.
 ALTER TABLE STOCK_PRICE DROP FOREIGN KEY STOCK_PRICE_ibfk_1;
+-- FK 용 자동 인덱스 ITEM_ID 는 운영에 없다(2026-12-01 진단). 있을 때만 지운다.
+SET @sql = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'STOCK_PRICE' AND INDEX_NAME = 'ITEM_ID') > 0,
+              'ALTER TABLE STOCK_PRICE DROP INDEX ITEM_ID', 'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE STOCK_PRICE
-    DROP INDEX ITEM_ID,
     DROP INDEX idx_stock_price_item_trade,
     RENAME INDEX idx_stock_price_trade_item TO IDX_STOCK_PRICE_TRADE_ITEM,
     MODIFY COLUMN TRADE_DATE DATE NOT NULL,

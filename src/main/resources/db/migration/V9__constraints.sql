@@ -5,7 +5,10 @@
 --   회원이 사라져도 남기는 기록(채팅 내용, 본인인증 사용 이력, 공지 작성자)         ON DELETE SET NULL
 --   STOCK_ITEM 참조(종목은 지우지 않는다)                                       RESTRICT(기본)
 -- 이름 규칙: FK_<테이블>_<참조>, UK_<테이블>_<컬럼>, IDX_<테이블>_<컬럼>, CK_<테이블>_<컬럼>
--- FK·인덱스의 예전 이름은 V1(운영 덤프)·V2·V4·V6 기준이다. 운영 적용 전 진단 SQL(5-1)로 이름이 같은지 확인한다.
+-- FK·인덱스의 예전 이름은 V1(운영 덤프)·V2·V4·V6 기준이다(2026-12-01 운영 진단으로 FK 이름 일치 확인).
+-- 단, FK 때문에 MySQL 이 자동으로 만든 인덱스(USER_WATCHLIST 의 USER_ID·ITEM_ID, PRICE_ALERT 의 USER_ID, portfolio 의 fk_portfolio_user)는
+-- V2 에서 같은 칼럼으로 시작하는 인덱스가 생기자 운영에서는 MySQL 이 스스로 지웠다. 빈 DB(V1 을 실행)에는 남아 있다.
+-- 그래서 이 네 인덱스는 있을 때만 지운다(MySQL 8 에는 DROP INDEX IF EXISTS 가 없어 information_schema 로 확인).
 -- STOCK_PRICE 는 테이블이 커서 V11(조건부)·수동 스크립트에서 따로 다룬다.
 
 -- ── USERS ──────────────────────────────────────────────────────────────
@@ -44,9 +47,17 @@ ALTER TABLE USER_WATCHLIST
     DROP FOREIGN KEY USER_WATCHLIST_ibfk_1,
     DROP FOREIGN KEY USER_WATCHLIST_ibfk_2;
 UPDATE USER_WATCHLIST SET ADDED_AT = NOW() WHERE ADDED_AT IS NULL;
+
+SET @sql = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'USER_WATCHLIST' AND INDEX_NAME = 'USER_ID') > 0,
+              'ALTER TABLE USER_WATCHLIST DROP INDEX USER_ID', 'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @sql = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'USER_WATCHLIST' AND INDEX_NAME = 'ITEM_ID') > 0,
+              'ALTER TABLE USER_WATCHLIST DROP INDEX ITEM_ID', 'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 ALTER TABLE USER_WATCHLIST
-    DROP INDEX USER_ID,
-    DROP INDEX ITEM_ID,
     DROP INDEX idx_watchlist_user_item,
     RENAME INDEX uk_watchlist_user_item  TO UK_USER_WATCHLIST_USER_ITEM,
     RENAME INDEX idx_watchlist_item_user TO IDX_USER_WATCHLIST_ITEM_USER,
@@ -56,8 +67,11 @@ ALTER TABLE USER_WATCHLIST
 
 -- ── PORTFOLIO ──────────────────────────────────────────────────────────
 ALTER TABLE PORTFOLIO DROP FOREIGN KEY fk_portfolio_user;
+SET @sql = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'PORTFOLIO' AND INDEX_NAME = 'fk_portfolio_user') > 0,
+              'ALTER TABLE PORTFOLIO DROP INDEX fk_portfolio_user', 'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE PORTFOLIO
-    DROP INDEX fk_portfolio_user,
     RENAME INDEX idx_portfolio_user_created TO IDX_PORTFOLIO_USER_CREATED,
     ADD INDEX IDX_PORTFOLIO_ITEM (ITEM_ID),
     ADD CONSTRAINT FK_PORTFOLIO_USER FOREIGN KEY (USER_ID) REFERENCES USERS (USER_ID) ON DELETE CASCADE,
@@ -71,8 +85,11 @@ UPDATE PRICE_ALERT
    SET IS_TRIGGERED = COALESCE(IS_TRIGGERED, 'N'),
        CREATED_AT   = COALESCE(CREATED_AT, NOW())
  WHERE IS_TRIGGERED IS NULL OR CREATED_AT IS NULL;
+SET @sql = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'PRICE_ALERT' AND INDEX_NAME = 'USER_ID') > 0,
+              'ALTER TABLE PRICE_ALERT DROP INDEX USER_ID', 'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 ALTER TABLE PRICE_ALERT
-    DROP INDEX USER_ID,
     RENAME INDEX idx_price_alert_user_created TO IDX_PRICE_ALERT_USER_CREATED,
     RENAME INDEX idx_price_alert_triggered    TO IDX_PRICE_ALERT_TRIGGERED,
     ADD INDEX IDX_PRICE_ALERT_ITEM (ITEM_ID),
