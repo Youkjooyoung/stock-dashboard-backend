@@ -154,10 +154,10 @@ public class AuthService {
     @Transactional(noRollbackFor = BusinessException.class)
     public Map<String, String> refresh(String refreshToken) {
         if (!jwtUtil.validateRefreshToken(refreshToken))
-            throw new BusinessException("유효하지 않은 Refresh Token입니다.");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "유효하지 않은 Refresh Token입니다.");
         UserDto user = userDao.findByEmail(jwtUtil.getEmailFromRefresh(refreshToken));
         if (user == null)
-            throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "만료되거나 존재하지 않는 Refresh Token입니다.");
         String accessToken = jwtUtil.generateAccessToken(user.getEmail(), user.getRole());
 
         RefreshTokenDto current = refreshTokenDao.findByToken(refreshToken);
@@ -177,7 +177,7 @@ public class AuthService {
             refreshTokenDao.deleteByUserId(user.getUserId());
             log.warn("[토큰] 교체된 리프레시 토큰 재사용 감지, 로그인 모두 해제: userId={}", user.getUserId());
         }
-        throw new BusinessException("만료되거나 존재하지 않는 Refresh Token입니다.");
+        throw new BusinessException(HttpStatus.UNAUTHORIZED, "만료되거나 존재하지 않는 Refresh Token입니다.");
     }
 
     public void logout(String refreshToken) {

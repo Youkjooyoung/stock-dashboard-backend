@@ -9,17 +9,21 @@
         VALUES (#{userId}, #{token}, #{expiredAt}, NOW())
     </insert>
 
+    <!-- FOR UPDATE: 두 탭이 같은 토큰으로 동시에 갱신하면 뒤 요청은 앞 요청의 교체가 끝날 때까지 기다렸다가
+         교체된 결과를 읽는다(일반 SELECT 는 트랜잭션 시작 시점 값을 읽어 둘 다 교체하거나 401 이 났다). -->
     <select id="findByToken" parameterType="String" resultType="com.stock.dashboard.dto.RefreshTokenDto">
         SELECT TOKEN_ID, USER_ID, TOKEN, EXPIRED_AT
         FROM REFRESH_TOKEN
         WHERE TOKEN = #{token}
         AND EXPIRED_AT > NOW()
+        FOR UPDATE
     </select>
 
     <select id="findByPrevToken" parameterType="String" resultType="com.stock.dashboard.dto.RefreshTokenDto">
         SELECT TOKEN_ID, USER_ID, TOKEN, EXPIRED_AT, PREV_TOKEN, PREV_VALID_UNTIL
         FROM REFRESH_TOKEN
         WHERE PREV_TOKEN = #{token}
+        FOR UPDATE
     </select>
 
     <update id="rotate">

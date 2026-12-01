@@ -1,5 +1,9 @@
 package com.stock.dashboard.service;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +34,7 @@ public class PriceAlertService {
     // 사용자당 아직 울리지 않은 알림 수 상한. 매분 검사하므로 무제한이면 스케줄러가 밀린다.
     private static final int    MAX_ACTIVE_ALERTS = 50;
     private static final long   MAX_TARGET_PRICE  = 1_000_000_000L;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final PriceAlertDao         alertDao;
     private final SimpMessagingTemplate messagingTemplate;
@@ -107,7 +112,10 @@ public class PriceAlertService {
      */
     public void checkBigMoveStocks() {
         try {
-            for (StockPriceDto stock : stockDao.selectLatestPrices()) {
+            List<StockPriceDto> latest = stockDao.selectLatestPrices();
+            // 11시에 직전 평일 시세가 들어온다. 휴장일 다음 날은 최신 날짜가 그대로라 어제 보낸 알림을 또 보내게 된다.
+            if (latest.isEmpty() || !isPreviousWeekday(latest.get(0).getBasDt(), LocalDate.now(SEOUL))) return;
+            for (StockPriceDto stock : latest) {
                 long open  = stock.getMkp();
                 long close = stock.getClpr();
                 if (open <= 0) continue;
@@ -135,6 +143,14 @@ public class PriceAlertService {
         } catch (Exception e) {
             log.warn("[big-move] failed to check stocks: {}", e.getMessage());
         }
+    }
+
+    /** basDt(yyyyMMdd)가 today 바로 앞 평일인지. */
+    static boolean isPreviousWeekday(String basDt, LocalDate today) {
+        LocalDate prev = today.minusDays(1);
+        while (prev.getDayOfWeek() == DayOfWeek.SATURDAY || prev.getDayOfWeek() == DayOfWeek.SUNDAY)
+            prev = prev.minusDays(1);
+        return prev.format(DateTimeFormatter.BASIC_ISO_DATE).equals(basDt);
     }
 
     public void deleteAlert(String email, int alertId) {

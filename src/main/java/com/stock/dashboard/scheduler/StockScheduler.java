@@ -71,7 +71,6 @@ public class StockScheduler {
 		}
 	}
 
-	@SuppressWarnings("null") // Map.of() is always non-null; Eclipse null analysis false positive
 	private void collect(String basDt) {
 		try {
 			stockService.saveStockPrices(basDt);

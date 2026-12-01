@@ -2,6 +2,7 @@ package com.stock.dashboard.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import com.stock.dashboard.dto.ChatMessageDto;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.PriceAlertDto;
+import com.stock.dashboard.dto.RefreshTokenDto;
 import com.stock.dashboard.dto.UserDto;
 
 /** 리팩토링한 매퍼(ITEM_ID·USER_ID 조인, 관리자 camelCase 키)가 실제 MySQL 스키마에서 도는지 확인한다. */
@@ -38,6 +40,7 @@ class SchemaMapperIntegrationTest {
     @Autowired private PriceAlertDao alertDao;
     @Autowired private ChatDao chatDao;
     @Autowired private AdminDao adminDao;
+    @Autowired private RefreshTokenDao refreshTokenDao;
     @Autowired private SqlSession sqlSession;
 
     private JdbcTemplate jdbc() {
@@ -143,5 +146,23 @@ class SchemaMapperIntegrationTest {
 
         assertThat(adminDao.selectTopWatchlist()).anyMatch(r -> ticker.equals(r.get("ticker")) && "관심전자".equals(r.get("name")));
         assertThat(adminDao.selectAllStocks()).anyMatch(r -> ticker.equals(r.get("ticker")) && "KOSPI".equals(r.get("market")));
+    }
+
+    @Test
+    @DisplayName("리프레시 토큰: FOR UPDATE 조회가 MySQL 에서 돌고, 교체 뒤 새 토큰·예전 토큰으로 각각 찾힌다")
+    void refreshTokenRotate() {
+        int userId = newUser("r");
+        RefreshTokenDto dto = new RefreshTokenDto();
+        dto.setUserId(userId);
+        dto.setToken("old-" + UUID.randomUUID());
+        dto.setExpiredAt(new Date(System.currentTimeMillis() + 60_000));
+        refreshTokenDao.insertRefreshToken(dto);
+
+        RefreshTokenDto current = refreshTokenDao.findByToken(dto.getToken());
+        refreshTokenDao.rotate(current.getTokenId(), "new-" + dto.getToken(), dto.getExpiredAt(), 30);
+
+        assertThat(refreshTokenDao.findByToken(dto.getToken())).isNull();
+        assertThat(refreshTokenDao.findByToken("new-" + dto.getToken())).isNotNull();
+        assertThat(refreshTokenDao.findByPrevToken(dto.getToken()).getToken()).isEqualTo("new-" + dto.getToken());
     }
 }
