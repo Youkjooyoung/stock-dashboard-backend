@@ -88,11 +88,9 @@ public class NewsService {
                 .GET().build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        // 뉴스는 부가 정보라 실패해도 화면 전체를 오류로 만들지 않고 빈 목록을 돌려준다.
-        if (response.statusCode() != 200) {
-            log.warn("[뉴스] 네이버 검색 API 실패: status={}", response.statusCode());
-            return List.of();
-        }
+        // 빈 목록을 돌려주면 그 빈 목록이 5분간 캐시돼 저장된 정상 결과를 덮는다. 예외로 넘겨 호출부가 저장된 결과로 응답하게 한다.
+        if (response.statusCode() != 200)
+            throw new IllegalStateException("네이버 검색 API status=" + response.statusCode());
 
         JsonNode items = mapper.readTree(response.body()).path("items");
 
