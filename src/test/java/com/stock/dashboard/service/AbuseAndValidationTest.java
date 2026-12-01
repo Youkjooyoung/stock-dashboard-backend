@@ -113,7 +113,8 @@ class AbuseAndValidationTest {
         private final StockDao stockDao = mock(StockDao.class);
         private final UserDao userDao = mock(UserDao.class);
         private final PriceAlertService service =
-                new PriceAlertService(alertDao, mock(SimpMessagingTemplate.class), stockDao, userDao);
+                new PriceAlertService(alertDao, mock(SimpMessagingTemplate.class), stockDao, userDao,
+                        new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
 
         private PriceAlertDto alert(String type, String ticker, long price) {
             PriceAlertDto dto = new PriceAlertDto();

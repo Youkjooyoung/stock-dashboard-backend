@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -40,10 +39,11 @@ public class PriceAlertService {
     private final SimpMessagingTemplate messagingTemplate;
     private final StockDao              stockDao;
     private final UserDao               userDao;
+    private final UserService           userService;
 
     /** 목표가 알림 등록. 종목 ID·이름은 요청 값이 아니라 DB 의 종목 정보로 채운다. */
     public void addAlert(String email, PriceAlertDto dto) {
-        UserDto user = getUser(email);
+        UserDto user = userService.getUser(email);
         if (!"ABOVE".equals(dto.getAlertType()) && !"BELOW".equals(dto.getAlertType()))
             throw new BusinessException("알림 조건이 올바르지 않습니다.");
         if (dto.getTargetPrice() <= 0 || dto.getTargetPrice() > MAX_TARGET_PRICE)
@@ -154,19 +154,13 @@ public class PriceAlertService {
     }
 
     public void deleteAlert(String email, int alertId) {
-        UserDto user = getUser(email);
+        UserDto user = userService.getUser(email);
         alertDao.deleteAlert(alertId, user.getUserId());
     }
 
     public List<PriceAlertDto> getMyAlerts(String email) {
-        UserDto user = getUser(email);
+        UserDto user = userService.getUser(email);
         return alertDao.selectByUserId(user.getUserId());
-    }
-
-    private UserDto getUser(String email) {
-        UserDto user = email != null ? userDao.findByEmail(email) : null;
-        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "사용자 정보를 찾을 수 없습니다. 다시 로그인해주세요.");
-        return user;
     }
 
     // 본인의 웹소켓 세션(/user/queue/alert)에만 전달된다. 예전 /topic/alert/{userId} 는 누구나 구독할 수 있었다.

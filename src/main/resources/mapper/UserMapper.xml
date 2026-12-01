@@ -86,8 +86,9 @@
         UPDATE USERS SET PASSWORD = #{password} WHERE USER_ID = #{userId}
     </update>
 
+    <!-- 비밀번호 해시는 읽지 않는다(호출부가 쓰지 않음). 비밀번호 확인은 findByEmail. -->
     <select id="findById" resultType="com.stock.dashboard.dto.UserDto">
-        SELECT USER_ID, EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
+        SELECT USER_ID, EMAIL, NAME, NICKNAME, PHONE,
                EMAIL_VERIFIED,
                LOGIN_FAIL_CNT, ACCOUNT_LOCKED, LOCKED_UNTIL, CREATED_AT, ROLE,
                DELETED_AT, FORCE_PW_CHANGE
