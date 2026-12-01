@@ -1,6 +1,7 @@
 package com.stock.dashboard.service;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,8 +39,8 @@ public class IdentityService {
     private final UserService           userService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    // 탈퇴 후 이 기간 안에는 계정을 복구할 수 있다.
-    private static final long   RECOVERY_PERIOD_MS = 14L * 24 * 60 * 60 * 1000;
+    // 탈퇴 후 이 기간 안에는 계정을 복구할 수 있다. 지나면 AccountPurgeService 가 같은 값으로 파기한다.
+    static final int            RECOVERY_DAYS = 14;
     private static final int    TEMP_PASSWORD_LENGTH = 10;
     // 헷갈리기 쉬운 글자(I, l, O, 0, 1)를 뺀 임시 비밀번호용 문자
     private static final String TEMP_PASSWORD_CHARS =
@@ -199,7 +200,7 @@ public class IdentityService {
 
     private static boolean isWithinRecoveryPeriod(UserDto deletedUser) {
         long elapsedMs = System.currentTimeMillis() - deletedUser.getDeletedAt().getTime();
-        return elapsedMs <= RECOVERY_PERIOD_MS;
+        return elapsedMs <= Duration.ofDays(RECOVERY_DAYS).toMillis();
     }
 
     private void requireVerifyToken(String verifyToken) {

@@ -48,7 +48,7 @@ class StockServiceCacheTest {
     static class Config {
         @Bean
         CacheManager cacheManager() {
-            return new ConcurrentMapCacheManager("latestPrices", "allItems", "priceByTicker");
+            return new ConcurrentMapCacheManager("latestPrices", "priceByTicker");
         }
     }
 
@@ -73,13 +73,13 @@ class StockServiceCacheTest {
     }
 
     @Test
-    @DisplayName("[회귀] 기간 수집(saveStockPricesRange) 뒤에는 최신 시세 캐시를 다시 DB 에서 읽는다")
-    void saveStockPricesRange_evictsLatestPrices() throws Exception {
+    @DisplayName("[회귀] 하루치 수집(saveStockPrices) 뒤에는 최신 시세 캐시를 다시 DB 에서 읽는다")
+    void saveStockPrices_evictsLatestPrices() throws Exception {
         stockService.getLatestPrices();
         stockService.getLatestPrices();
         verify(stockDao, times(1)).selectLatestPrices();
 
-        stockService.saveStockPricesRange("20261130", "20261130"); // 월요일 하루
+        stockService.saveStockPrices("20261130");
 
         stockService.getLatestPrices();
         verify(stockDao, times(2)).selectLatestPrices();

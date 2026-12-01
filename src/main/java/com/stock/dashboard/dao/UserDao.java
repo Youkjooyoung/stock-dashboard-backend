@@ -57,8 +57,8 @@ public interface UserDao {
 
 	void updateForcePwChange(@Param("userId") int userId, @Param("forcePwChange") String forcePwChange);
 
-	// ── 탈퇴 후 복구 기간(14일)이 지난 회원의 개인정보 파기(AccountPurgeService) ──
-	List<UserDto> selectPurgeTargets();
+	// ── 탈퇴 후 복구 기간(days, IdentityService.RECOVERY_DAYS)이 지난 회원의 개인정보 파기(AccountPurgeService) ──
+	List<UserDto> selectPurgeTargets(@Param("days") int days);
 
 	/** 소유 데이터는 FK CASCADE, 채팅·인증 이력은 SET NULL 로 함께 정리된다. */
 	void hardDeleteUser(int userId);

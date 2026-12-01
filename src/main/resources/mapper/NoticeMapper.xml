@@ -6,17 +6,11 @@
 
     <!-- 고정 글 먼저, 그다음 최신순. 지운 글(DELETED_AT)은 빼고. -->
     <select id="selectRecent" resultType="com.stock.dashboard.dto.NoticeDto">
-        SELECT NOTICE_ID, TITLE, CONTENT, PINNED, SOURCE, CREATED_BY, CREATED_AT, UPDATED_AT
+        SELECT NOTICE_ID, TITLE, CONTENT, PINNED, SOURCE, CREATED_BY, CREATED_AT
         FROM NOTICE
         WHERE DELETED_AT IS NULL
         ORDER BY PINNED DESC, CREATED_AT DESC
         LIMIT #{limit}
-    </select>
-
-    <select id="selectById" resultType="com.stock.dashboard.dto.NoticeDto">
-        SELECT NOTICE_ID, TITLE, CONTENT, PINNED, SOURCE, CREATED_BY, CREATED_AT, UPDATED_AT
-        FROM NOTICE
-        WHERE NOTICE_ID = #{param1} AND DELETED_AT IS NULL
     </select>
 
     <insert id="insertNotice" parameterType="com.stock.dashboard.dto.NoticeDto" useGeneratedKeys="true" keyProperty="noticeId" keyColumn="NOTICE_ID">

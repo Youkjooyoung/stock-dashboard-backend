@@ -61,8 +61,9 @@ public class S3Service {
         return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + key;
     }
 
+    /** 우리 S3 주소가 아니면(소셜 프로필 사진 등) 아무것도 하지 않는다. */
     public void delete(String imageUrl) {
-        if (imageUrl == null || imageUrl.isBlank()) return;
+        if (imageUrl == null || !imageUrl.contains("amazonaws.com")) return;
         String key = imageUrl.substring(imageUrl.indexOf(".amazonaws.com/") + 15);
         s3Client.deleteObject(DeleteObjectRequest.builder()
                 .bucket(bucket)

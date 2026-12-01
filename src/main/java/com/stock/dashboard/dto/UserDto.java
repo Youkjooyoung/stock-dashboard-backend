@@ -14,7 +14,6 @@ public class UserDto {
 	private String phone;
 	private String address;
 	private String addressDetail;
-	private String impUid;
 	private String role;
 	private String emailVerified;
 	private int loginFailCnt;

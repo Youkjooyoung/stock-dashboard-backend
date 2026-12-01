@@ -6,12 +6,10 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.regex.Pattern;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.stock.dashboard.dao.PortfolioDao;
 import com.stock.dashboard.dao.StockDao;
-import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.UserDto;
@@ -26,14 +24,14 @@ public class PortfolioService {
 
     private final PortfolioDao portfolioDao;
     private final StockDao     stockDao;
-    private final UserDao      userDao;
+    private final UserService  userService;
 
     private static final Pattern TICKER          = Pattern.compile("^[0-9A-Z]{1,20}$");
     private static final double  MAX_QUANTITY    = 99_999_999.99;  // QUANTITY DECIMAL(10,2)
     private static final int     MAX_ITEMS       = 100;
 
     public List<PortfolioDto> getMyPortfolio(String email) {
-        UserDto user = getUser(email);
+        UserDto user = userService.getUser(email);
         return portfolioDao.selectByUserId(user.getUserId());
     }
 
@@ -42,7 +40,7 @@ public class PortfolioService {
      * 수집 중인 종목(STOCK_ITEM)만 담을 수 있다. 종목명은 입력값이 아니라 STOCK_ITEM 값을 쓴다.
      */
     public void addPortfolio(String email, PortfolioDto dto) {
-        UserDto user = getUser(email);
+        UserDto user = userService.getUser(email);
         if (dto.getTicker() == null || !TICKER.matcher(dto.getTicker().toUpperCase()).matches())
             throw new BusinessException("종목코드는 영문·숫자 1~20자여야 합니다.");
         StockItemDto item = stockDao.selectItemByTicker(dto.getTicker().toUpperCase());
@@ -72,13 +70,7 @@ public class PortfolioService {
     }
 
     public void deletePortfolio(String email, int portfolioId) {
-        UserDto user = getUser(email);
+        UserDto user = userService.getUser(email);
         portfolioDao.deletePortfolio(portfolioId, user.getUserId());
-    }
-
-    private UserDto getUser(String email) {
-        UserDto user = email != null ? userDao.findByEmail(email) : null;
-        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "사용자 정보를 찾을 수 없습니다. 다시 로그인해주세요.");
-        return user;
     }
 }

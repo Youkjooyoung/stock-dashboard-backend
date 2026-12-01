@@ -155,12 +155,12 @@
           AND U.DELETED_AT IS NULL
         LIMIT 1
     </select>
-    <!-- 탈퇴 후 복구 기간(14일, IdentityService.RECOVERY_PERIOD_MS 와 같은 값)이 지난 회원 -->
+    <!-- 탈퇴 후 복구 기간(days 일, IdentityService.RECOVERY_DAYS)이 지난 회원 -->
     <select id="selectPurgeTargets" resultType="com.stock.dashboard.dto.UserDto">
         SELECT USER_ID, EMAIL
         FROM USERS
         WHERE DELETED_AT IS NOT NULL
-          AND DELETED_AT &lt; NOW() - INTERVAL 14 DAY
+          AND DELETED_AT &lt; NOW() - INTERVAL #{days} DAY
     </select>
 
     <!-- 탈퇴 처리된 회원만 지운다. 소유 데이터(관심종목·포트폴리오·가격알림·리프레시토큰·소셜연동·문의·USER_TOKEN)는

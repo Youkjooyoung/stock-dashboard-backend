@@ -4,10 +4,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.time.DayOfWeek;
 import java.time.Duration;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -43,7 +40,6 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class StockService {
 
-	private static final DateTimeFormatter FMT           = DateTimeFormatter.ofPattern("yyyyMMdd");
 	private static final List<String>     MARKETS       = List.of("KOSPI", "KOSDAQ");
 	// 공공데이터 API 는 응답이 느릴 때가 있어 공용 HttpClient 의 기본(10초)보다 길게 기다린다.
 	private static final Duration         API_TIMEOUT   = Duration.ofSeconds(20);
@@ -77,11 +73,6 @@ public class StockService {
 	@Value("${notify.complete.email}")
 	private String notifyEmail;
 
-	@Cacheable(value = "allItems")
-	public List<StockItemDto> getAllItems() {
-		return stockDao.selectAllItems();
-	}
-
 	@Cacheable(value = "latestPrices")
 	public List<StockPriceDto> getLatestPrices() {
 		return stockDao.selectLatestPrices();
@@ -104,8 +95,8 @@ public class StockService {
 				saveStockPricesByMarket(basDt, market);
 			}
 		} finally {
-			// @CacheEvict 는 같은 클래스 안 호출(saveStockPricesRange)에서는 동작하지 않아 직접 비운다.
-			evictCaches("latestPrices", "allItems", "priceByTicker");
+			// 실패해도 비워야 해서 @CacheEvict 대신 finally 에서 직접 비운다.
+			evictCaches("latestPrices", "priceByTicker");
 		}
 	}
 
@@ -141,19 +132,6 @@ public class StockService {
 		}
 
 		log.info("[저장] {} 신규: {}건 / 중복스킵: {}건 ({})", market, inserted, skipped, basDt);
-	}
-
-	/** startDate~endDate 사이 평일마다 saveStockPrices 를 실행한다(주말은 휴장이라 건너뜀). */
-	public void saveStockPricesRange(String startDate, String endDate) throws Exception {
-		LocalDate cursor = LocalDate.parse(startDate, FMT);
-		LocalDate end = LocalDate.parse(endDate, FMT);
-
-		while (!cursor.isAfter(end)) {
-			if (isWeekday(cursor)) {
-				saveStockPrices(cursor.format(FMT));
-			}
-			cursor = cursor.plusDays(1);
-		}
 	}
 
 	/**
@@ -238,18 +216,14 @@ public class StockService {
 
 	/**
 	 * 종목·시세 한 건 저장. 시세 INSERT 는 "같은 날짜가 없을 때만" 넣지만(NOT EXISTS), 기동 백필·11시 수집·관리자 수집이
-	 * 동시에 돌면 두 스레드가 함께 "없음"을 보고 둘 다 넣을 수 있다. 서버 한 대라 저장만 한 줄로 세워 중복을 막는다.
-	 * (DB 유니크 키는 큰 테이블이라 운영 중 마이그레이션 대신 docs 의 수동 SQL 로 건다.)
+	 * 동시에 돌면 두 스레드가 함께 "없음"을 보고 둘 다 넣으려 한다. 중복은 유니크 키(UK_STOCK_PRICE_ITEM_DATE, V11)가 막지만
+	 * 그러면 뒤 스레드가 키 위반으로 "저장 실패"를 남기므로, 서버 한 대라 저장을 한 줄로 세운다.
 	 */
 	private int savePrice(StockPriceDto dto) {
 		synchronized (priceWriteLock) {
 			stockDao.insertStockItemIfNotExists(dto);
 			return stockDao.insertStockPrice(dto);
 		}
-	}
-
-	private static boolean isWeekday(LocalDate date) {
-		return date.getDayOfWeek() != DayOfWeek.SATURDAY && date.getDayOfWeek() != DayOfWeek.SUNDAY;
 	}
 
 	// 실패하면 2초, 4초 쉬고 최대 3번까지 다시 시도한다.

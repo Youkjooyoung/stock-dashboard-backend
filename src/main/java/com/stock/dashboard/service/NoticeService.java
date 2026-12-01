@@ -36,12 +36,6 @@ public class NoticeService {
         return noticeDao.selectRecent(LIST_LIMIT);
     }
 
-    public NoticeDto get(long noticeId) {
-        NoticeDto notice = noticeDao.selectById(noticeId);
-        if (notice == null) throw new BusinessException(HttpStatus.NOT_FOUND, "공지사항을 찾을 수 없습니다.");
-        return notice;
-    }
-
     public NoticeDto create(String adminEmail, String title, String content, boolean pinned, String source) {
         NoticeDto dto = build(title, content, pinned);
         String src = source == null ? "ADMIN" : source;

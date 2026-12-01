@@ -18,5 +18,4 @@ public class NoticeDto {
 	@JsonIgnore
 	private Long createdBy;
 	private Date createdAt;
-	private Date updatedAt;
 }

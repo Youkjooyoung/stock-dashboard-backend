@@ -11,8 +11,6 @@ import com.stock.dashboard.dto.NoticeDto;
 public interface NoticeDao {
 	List<NoticeDto> selectRecent(@Param("limit") int limit);
 
-	NoticeDto selectById(long noticeId);
-
 	int insertNotice(NoticeDto dto);
 
 	int updateNotice(NoticeDto dto);
