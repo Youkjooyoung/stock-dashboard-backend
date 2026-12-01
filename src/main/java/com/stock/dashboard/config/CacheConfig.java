@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
@@ -60,6 +60,8 @@ public class CacheConfig {
 				.disableCachingNullValues()
 				.prefixCacheNameWith("stock-dashboard::")
 				.serializeKeysWith(SerializationPair.fromSerializer(new StringRedisSerializer()))
-				.serializeValuesWith(SerializationPair.fromSerializer(new GenericJackson2JsonRedisSerializer()));
+				// 옛 GenericJackson2JsonRedisSerializer 와 같은 동작(@class 로 DTO 복원). 우리 서버만 쓰는 Redis 라 타입 제한 없이 둔다.
+				.serializeValuesWith(SerializationPair.fromSerializer(
+						GenericJacksonJsonRedisSerializer.builder().enableUnsafeDefaultTyping().build()));
 	}
 }

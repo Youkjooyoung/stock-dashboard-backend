@@ -70,7 +70,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, String>> handleUploadSize(MaxUploadSizeExceededException e) {
-        return message(HttpStatus.PAYLOAD_TOO_LARGE, "파일 크기가 너무 큽니다.");
+        return message(HttpStatus.CONTENT_TOO_LARGE, "파일 크기가 너무 큽니다.");
     }
 
     @ExceptionHandler(Exception.class)

@@ -14,7 +14,6 @@ import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
 import com.anthropic.models.beta.messages.BetaMessage;
 import com.anthropic.models.beta.messages.BetaStopReason;
-import com.anthropic.models.beta.messages.BetaTextBlock;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.stock.dashboard.exception.BusinessException;
 
@@ -79,7 +78,7 @@ public class AiAnalysisService {
             response = client.beta().messages().create(params);
         } catch (AnthropicServiceException e) {
             // 키와 본문은 남기지 않는다. 상태 코드와 오류 종류만 남긴다.
-            log.error("Claude API error: status={} type={}", e.statusCode(), e.errorType().orElse(null));
+            log.error("Claude API error: status={} type={}", e.statusCode(), e.type().orElse(null));
             throw new BusinessException(HttpStatus.BAD_GATEWAY, FAILED);
         } catch (AnthropicException e) {
             log.error("Claude API call failed: {}", e.getClass().getSimpleName());
@@ -88,12 +87,12 @@ public class AiAnalysisService {
 
         if (response.stopReason().filter(BetaStopReason.REFUSAL::equals).isPresent()) {
             log.warn("Claude declined the analysis request.");
-            throw new BusinessException(HttpStatus.UNPROCESSABLE_ENTITY, "이 요청은 분석할 수 없습니다. 질문을 바꿔 다시 시도해주세요.");
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, "이 요청은 분석할 수 없습니다. 질문을 바꿔 다시 시도해주세요.");
         }
 
         String analysis = response.content().stream()
                 .flatMap(block -> block.text().stream())
-                .map(BetaTextBlock::text)
+                .map(t -> t.text())
                 .collect(Collectors.joining("\n\n"));
         if (!StringUtils.hasText(analysis)) {
             log.error("Claude API response did not include text output. stopReason={}", response.stopReason().orElse(null));
