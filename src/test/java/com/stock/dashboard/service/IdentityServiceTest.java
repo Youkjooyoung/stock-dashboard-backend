@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import com.stock.dashboard.validation.InputValidator;
@@ -31,6 +32,7 @@ import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dao.UserSocialDao;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.dto.UserIdentityResultDto;
+import com.stock.dashboard.exception.BusinessException;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("IdentityService 단위 테스트")
@@ -129,6 +131,23 @@ class IdentityServiceTest {
             identityService.deleteAccount("me@test.com", "vt", null);
 
             verify(userDao).softDeleteUser(1, "");
+        }
+
+        @Test
+        @DisplayName("[보안] 관리자 계정은 탈퇴할 수 없다(403)")
+        void deleteAccount_rejectsAdmin() {
+            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
+            when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("admin@test.com");
+            UserDto admin = activeUser("admin@test.com", "P@ssw0rd!");
+            admin.setRole("ADMIN");
+            when(userDao.findByEmail("admin@test.com")).thenReturn(admin);
+
+            assertThatThrownBy(() -> identityService.deleteAccount("admin@test.com", "vt", "탈퇴"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("관리자 계정은 탈퇴할 수 없습니다")
+                    .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+            verify(refreshTokenDao, never()).deleteByUserId(anyInt());
+            verify(userDao, never()).softDeleteUser(anyInt(), anyString());
         }
     }
 

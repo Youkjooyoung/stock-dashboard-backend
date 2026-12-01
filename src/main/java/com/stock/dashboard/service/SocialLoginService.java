@@ -80,6 +80,12 @@ public class SocialLoginService {
         return processSocialLogin(email, nickname, prefix);
     }
 
+    /** 소셜 연동을 시작해도 되는 계정인지 확인한다. 관리자 계정은 소셜 로그인으로 들어오지 못하게 연동을 막는다. */
+    public void checkLinkAllowed(String email) {
+        if ("ADMIN".equals(userService.getUser(email).getRole()))
+            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 계정을 연동할 수 없습니다.");
+    }
+
     /** 로그인한 사용자(email)에게 소셜 계정을 연결한다. email 은 서버가 발급한 state 에서 꺼낸 값이다. */
     public void linkSocial(String email, String provider, String code) throws Exception {
         if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없습니다. 다시 시도해주세요.");
