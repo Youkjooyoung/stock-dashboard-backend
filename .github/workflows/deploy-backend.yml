@@ -35,12 +35,15 @@ jobs:
           DEPLOY_HOST: ${{ secrets.EC2_BACKEND_HOST }}
           DEPLOY_USER: ${{ secrets.EC2_BACKEND_USER }}
           DEPLOY_KEY: ${{ secrets.EC2_SSH_KEY }}
+          DEPLOY_FINGERPRINT: ${{ secrets.EC2_HOST_FINGERPRINT }}
         shell: bash
         run: |
           set -Eeuo pipefail
           : "${DEPLOY_HOST:?Missing EC2_BACKEND_HOST secret}"
           : "${DEPLOY_USER:?Missing EC2_BACKEND_USER secret}"
           : "${DEPLOY_KEY:?Missing EC2_SSH_KEY secret}"
+          # 비어 있으면 SSH 가 아무 서버의 호스트 키나 받아들인다.
+          : "${DEPLOY_FINGERPRINT:?Missing EC2_HOST_FINGERPRINT secret}"
 
       - name: Download verified WAR
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
