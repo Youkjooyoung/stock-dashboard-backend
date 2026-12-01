@@ -40,8 +40,4 @@
         WHERE Q.INQUIRY_ID = #{param1}
     </select>
 
-    <delete id="deleteByUserId">
-        DELETE FROM INQUIRY WHERE USER_ID = #{param1}
-    </delete>
-
 </mapper>

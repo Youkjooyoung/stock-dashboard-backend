@@ -17,16 +17,16 @@ class JsonPrivacyTest {
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     @Test
-    @DisplayName("채팅 메시지 JSON 에 보낸 사람 이메일이 없다")
+    @DisplayName("채팅 메시지 JSON 에는 공개 ID(senderId)만 있고 이메일·내부 ITEM_ID 는 없다")
     void chatMessageHidesEmail() {
         ChatMessageDto msg = new ChatMessageDto();
-        msg.setUserEmail("secret@test.com");
+        msg.setItemId(9);
         msg.setSenderId(7);
         msg.setContent("안녕");
 
         String json = mapper.writeValueAsString(msg);
 
-        assertThat(json).doesNotContain("secret@test.com").contains("\"senderId\":7");
+        assertThat(json).doesNotContain("email").doesNotContain("itemId").contains("\"senderId\":7");
     }
 
     @Test

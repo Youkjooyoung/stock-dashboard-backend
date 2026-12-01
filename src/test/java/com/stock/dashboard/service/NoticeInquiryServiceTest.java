@@ -46,7 +46,7 @@ class NoticeInquiryServiceTest {
     @DisplayName("공지: 제목·내용을 다듬어 저장하고, 빈 제목·허용 밖 작성 주체는 거부")
     void noticeValidation() {
         NoticeDao dao = mock(NoticeDao.class);
-        NoticeService service = new NoticeService(dao);
+        NoticeService service = new NoticeService(dao, mock(UserDao.class));
 
         NoticeDto saved = service.create("admin", "  점검 안내 ", "내용", true, null);
         assertThat(saved.getTitle()).isEqualTo("점검 안내");
@@ -66,7 +66,7 @@ class NoticeInquiryServiceTest {
         NoticeDao dao = mock(NoticeDao.class);
         when(dao.updateNotice(any())).thenReturn(0);
         when(dao.softDelete(anyLong())).thenReturn(0);
-        NoticeService service = new NoticeService(dao);
+        NoticeService service = new NoticeService(dao, mock(UserDao.class));
         assertThatThrownBy(() -> service.update(1L, "제목", "내용", false)).hasMessageContaining("찾을 수 없");
         assertThatThrownBy(() -> service.delete(1L)).hasMessageContaining("찾을 수 없");
     }

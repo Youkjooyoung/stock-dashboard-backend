@@ -20,6 +20,4 @@ public interface InquiryDao {
 
 	/** 답변 알림 메일용: 문의 제목과 작성자 이메일(USER_EMAIL) */
 	InquiryDto selectWithEmail(long inquiryId);
-
-	int deleteByUserId(int userId);
 }

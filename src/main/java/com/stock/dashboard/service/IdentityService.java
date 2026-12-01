@@ -46,10 +46,10 @@ public class IdentityService {
             "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$";
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** 같은 본인인증 결과(imp_uid)를 두 번 쓰지 못하게 기록한다. */
-    public void consumeCertification(String impUid, String email, String purpose) {
+    /** 같은 본인인증 결과(imp_uid)를 두 번 쓰지 못하게 기록한다. 회원이 파기돼도 기록은 남고 USER_ID 만 비워진다. */
+    public void consumeCertification(String impUid, int userId, String purpose) {
         try {
-            certificationUseDao.insertUse(impUid, email, purpose);
+            certificationUseDao.insertUse(impUid, userId, purpose);
         } catch (DuplicateKeyException e) {
             throw new BusinessException(HttpStatus.CONFLICT, "이미 사용된 본인인증입니다. 다시 인증해주세요.");
         }
@@ -137,7 +137,7 @@ public class IdentityService {
                 throw new BusinessException(HttpStatus.CONFLICT, "이미 다른 계정에 등록된 본인인증 정보입니다.");
             userDao.updateIdentity(user.getUserId(), certName, certPhone);
         }
-        consumeCertification(impUid, user.getEmail(), "VERIFY");
+        consumeCertification(impUid, user.getUserId(), "VERIFY");
 
         String verifyToken = jwtUtil.generateVerifyToken(user.getEmail());
         return Map.of("verifyToken", verifyToken);
@@ -162,7 +162,7 @@ public class IdentityService {
                 || !normalizePhone(cert.get("phone")).equals(normalizePhone(deletedUser.getPhone()))) {
             throw new BusinessException("본인인증 정보가 탈퇴 계정 정보와 일치하지 않습니다.");
         }
-        consumeCertification(impUid, email, "RECOVER");
+        consumeCertification(impUid, deletedUser.getUserId(), "RECOVER");
         String tempPassword = generateTempPassword();
         deletedUser.setPassword(passwordEncoder.encode(tempPassword));
         userDao.updatePassword(deletedUser);

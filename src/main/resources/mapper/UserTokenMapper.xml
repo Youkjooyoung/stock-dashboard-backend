@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stock.dashboard.dao.UserTokenDao">
+
+    <insert id="upsert">
+        INSERT INTO USER_TOKEN (USER_ID, TOKEN_TYPE, TOKEN_HASH, EXPIRES_AT, CREATED_AT)
+        VALUES (#{userId}, #{tokenType}, #{tokenHash}, #{expiresAt}, NOW())
+        ON DUPLICATE KEY UPDATE TOKEN_HASH = VALUES(TOKEN_HASH), EXPIRES_AT = VALUES(EXPIRES_AT), CREATED_AT = NOW()
+    </insert>
+
+    <select id="findByHash" resultType="com.stock.dashboard.dto.UserTokenDto">
+        SELECT USER_ID, EXPIRES_AT
+        FROM USER_TOKEN
+        WHERE TOKEN_TYPE = #{tokenType} AND TOKEN_HASH = #{tokenHash}
+    </select>
+
+    <delete id="delete">
+        DELETE FROM USER_TOKEN WHERE USER_ID = #{userId} AND TOKEN_TYPE = #{tokenType}
+    </delete>
+
+</mapper>

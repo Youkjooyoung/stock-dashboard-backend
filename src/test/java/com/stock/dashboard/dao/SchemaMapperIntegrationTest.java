@@ -1,0 +1,147 @@
+package com.stock.dashboard.dao;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.apache.ibatis.session.SqlSession;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.test.context.ActiveProfiles;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.stock.dashboard.dto.ChatMessageDto;
+import com.stock.dashboard.dto.PortfolioDto;
+import com.stock.dashboard.dto.PriceAlertDto;
+import com.stock.dashboard.dto.UserDto;
+
+/** 리팩토링한 매퍼(ITEM_ID·USER_ID 조인, 관리자 camelCase 키)가 실제 MySQL 스키마에서 도는지 확인한다. */
+@Testcontainers
+@MybatisTest
+@ActiveProfiles("test")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
+        disabledReason = "Testcontainers 통합 테스트는 CI(Ubuntu) 또는 RUN_INTEGRATION_TESTS=true 환경에서만 실행")
+@DisplayName("[DB 리팩토링] 매퍼 통합 테스트")
+class SchemaMapperIntegrationTest {
+
+    @Autowired private UserDao userDao;
+    @Autowired private PortfolioDao portfolioDao;
+    @Autowired private PriceAlertDao alertDao;
+    @Autowired private ChatDao chatDao;
+    @Autowired private AdminDao adminDao;
+    @Autowired private SqlSession sqlSession;
+
+    private JdbcTemplate jdbc() {
+        return new JdbcTemplate(new SingleConnectionDataSource(sqlSession.getConnection(), true));
+    }
+
+    private int newUser(String nickname) {
+        UserDto dto = new UserDto();
+        dto.setEmail(nickname + "-" + UUID.randomUUID() + "@test.com");
+        dto.setPassword("x");
+        dto.setNickname(nickname + System.nanoTime() % 100000);
+        userDao.insertUser(dto);
+        return dto.getUserId();
+    }
+
+    private int newItem(String ticker, String name) {
+        jdbc().update("INSERT INTO STOCK_ITEM (TICKER, ITEM_NM, MARKET) VALUES (?, ?, 'KOSPI')", ticker, name);
+        return jdbc().queryForObject("SELECT ITEM_ID FROM STOCK_ITEM WHERE TICKER = ?", Integer.class, ticker);
+    }
+
+    @Test
+    @DisplayName("포트폴리오: ITEM_ID 로 저장하고 티커·종목명·매수일(yyyyMMdd)을 조인해 돌려준다")
+    void portfolio() {
+        int userId = newUser("p");
+        String ticker = "T" + System.nanoTime() % 100000;
+        int itemId = newItem(ticker, "테스트전자");
+        PortfolioDto dto = new PortfolioDto();
+        dto.setUserId(userId);
+        dto.setItemId(itemId);
+        dto.setQuantity(3);
+        dto.setBuyPrice(1000);
+        dto.setBuyDate("20260105");
+        portfolioDao.insertPortfolio(dto);
+
+        PortfolioDto got = portfolioDao.selectByUserId(userId).get(0);
+        assertThat(got.getTicker()).isEqualTo(ticker);
+        assertThat(got.getStockName()).isEqualTo("테스트전자");
+        assertThat(got.getBuyDate()).isEqualTo("20260105");
+        assertThat(got.getItemId()).isEqualTo(itemId);
+    }
+
+    @Test
+    @DisplayName("가격 알림: 조회 때 STOCK_ITEM 의 티커·종목명을 붙이고, 관리자 목록 키는 camelCase(userId 포함)")
+    void priceAlert() {
+        int userId = newUser("a");
+        String ticker = "A" + System.nanoTime() % 100000;
+        int itemId = newItem(ticker, "알림전자");
+        PriceAlertDto dto = new PriceAlertDto();
+        dto.setUserId(userId);
+        dto.setItemId(itemId);
+        dto.setTargetPrice(5000);
+        dto.setAlertType("BELOW");
+        alertDao.insertAlert(dto);
+
+        PriceAlertDto mine = alertDao.selectByUserId(userId).get(0);
+        assertThat(mine.getTicker()).isEqualTo(ticker);
+        assertThat(mine.getStockName()).isEqualTo("알림전자");
+        assertThat(alertDao.selectActiveAlerts()).anyMatch(a -> ticker.equals(a.getTicker()) && a.getUserEmail() != null);
+
+        Map<String, Object> row = adminDao.selectAllAlerts().stream()
+                .filter(r -> ticker.equals(r.get("ticker"))).findFirst().orElseThrow();
+        assertThat(row).containsKeys("alertId", "userId", "email", "stockName", "targetPrice", "alertType", "isTriggered", "createdAt");
+    }
+
+    @Test
+    @DisplayName("채팅: 닉네임은 지금 USERS 값, 탈퇴 회원은 '탈퇴한 회원', 관리자 목록 키는 camelCase")
+    void chat() {
+        int userId = newUser("c");
+        String ticker = "C" + System.nanoTime() % 100000;
+        int itemId = newItem(ticker, "채팅전자");
+        ChatMessageDto msg = new ChatMessageDto();
+        msg.setItemId(itemId);
+        msg.setSenderId(userId);
+        msg.setContent("첫 글");
+        chatDao.insertMessage(msg);
+
+        jdbc().update("UPDATE USERS SET NICKNAME = '새닉네임' WHERE USER_ID = ?", userId);
+        sqlSession.clearCache();
+        List<ChatMessageDto> history = chatDao.selectRecentMessages(ticker, 50);
+        assertThat(history).hasSize(1);
+        assertThat(history.get(0).getNickname()).isEqualTo("새닉네임");
+        assertThat(history.get(0).getSenderId()).isEqualTo(userId);
+        assertThat(history.get(0).getCreatedAt()).endsWith("Z");
+
+        jdbc().update("UPDATE USERS SET DELETED_AT = NOW() WHERE USER_ID = ?", userId);
+        sqlSession.clearCache();
+        ChatMessageDto gone = chatDao.selectRecentMessages(ticker, 50).get(0);
+        assertThat(gone.getNickname()).isEqualTo("탈퇴한 회원");
+        assertThat(gone.getSenderId()).isNull();
+
+        Map<String, Object> row = adminDao.selectAllChats().stream()
+                .filter(r -> ticker.equals(r.get("ticker"))).findFirst().orElseThrow();
+        assertThat(row).containsKeys("msgId", "userEmail", "content", "createdAt");
+    }
+
+    @Test
+    @DisplayName("관리자 관심 상위·종목 목록 키는 camelCase(ticker 가 비지 않는다)")
+    void adminMaps() {
+        int userId = newUser("w");
+        String ticker = "W" + System.nanoTime() % 100000;
+        int itemId = newItem(ticker, "관심전자");
+        userDao.insertWatchlist(userId, itemId);
+
+        assertThat(adminDao.selectTopWatchlist()).anyMatch(r -> ticker.equals(r.get("ticker")) && "관심전자".equals(r.get("name")));
+        assertThat(adminDao.selectAllStocks()).anyMatch(r -> ticker.equals(r.get("ticker")) && "KOSPI".equals(r.get("market")));
+    }
+}

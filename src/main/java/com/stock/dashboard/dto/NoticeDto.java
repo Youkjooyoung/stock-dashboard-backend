@@ -14,9 +14,9 @@ public class NoticeDto {
 	private String pinned;
 	/** ADMIN(관리자) / SYSTEM(자동화) */
 	private String source;
-	// 작성한 관리자 계정. 화면에는 보내지 않는다.
+	// 작성한 관리자의 USER_ID. 화면에는 보내지 않는다.
 	@JsonIgnore
-	private String createdBy;
+	private Long createdBy;
 	private Date createdAt;
 	private Date updatedAt;
 }

@@ -5,6 +5,8 @@
 > 2026-10-15, `V2__add_query_indexes.sql`, ...). Add a new `V<n>__<description>.sql`
 > file for every change and never edit a file that has already been applied.
 > The scripts below are the manual history before Flyway and are kept for reference only.
+> Exception (2026-12-01): `V20261201_db_refactor_diagnose.sql` (read-only check before V7-V11) and
+> `V20261201_stock_price_refactor.sql` (run by hand before deploying V11, the table is too large for the deploy health check).
 
 `V20260824_add_query_indexes.sql` adds indexes for the read paths used by the
 dashboard, watchlist, alerts, portfolio, refresh tokens, and chat. The script is

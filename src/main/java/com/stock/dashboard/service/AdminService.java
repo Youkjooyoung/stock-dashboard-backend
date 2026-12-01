@@ -26,6 +26,7 @@ public class AdminService {
     private final EmailService emailService;
     private final UserDao      userDao;
     private final RefreshTokenDao refreshTokenDao;
+    private final UserTokenService userTokenService;
 
     public List<Map<String, Object>> getAllAlerts() {
         return adminDao.selectAllAlerts();
@@ -55,7 +56,9 @@ public class AdminService {
         UserDto user = userDao.findById(userId);
         if (user == null) throw new BusinessException("존재하지 않는 회원입니다.");
         if ("Y".equals(user.getEmailVerified())) throw new BusinessException("이미 인증된 회원입니다.");
-        emailService.sendVerificationEmail(user.getEmail(), user.getEmailVerifyToken());
+        // 토큰은 해시로만 저장하므로 예전 링크를 다시 보낼 수 없다. 새 토큰을 만들어 보낸다(예전 링크는 무효).
+        String token = userTokenService.issue(user.getUserId(), UserTokenService.EMAIL_VERIFY, UserTokenService.EMAIL_VERIFY_TTL);
+        emailService.sendVerificationEmail(user.getEmail(), token);
     }
 
     public void unlockAccount(int userId) {

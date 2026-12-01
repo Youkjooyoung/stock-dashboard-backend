@@ -2,11 +2,9 @@ package com.stock.dashboard.service;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -21,6 +19,7 @@ import com.stock.dashboard.dto.RefreshTokenDto;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.dto.UserLoginRequest;
 import com.stock.dashboard.dto.UserSignupRequest;
+import com.stock.dashboard.dto.UserTokenDto;
 import com.stock.dashboard.exception.BusinessException;
 
 import lombok.RequiredArgsConstructor;
@@ -39,6 +38,7 @@ public class AuthService {
     private final PortoneService        portoneService;
     private final RefreshTokenDao       refreshTokenDao;
     private final UserDao               userDao;
+    private final UserTokenService      userTokenService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     // 비밀번호 재설정·인증 메일은 회원마다 1시간에 3통까지(합쳐서) 보낸다.
     private final RequestLimiter        mailLimiter = new RequestLimiter(3, Duration.ofHours(1), Clock.systemUTC());
@@ -69,7 +69,6 @@ public class AuthService {
         if (!certData.get("name").equals(req.getName())
                 || !IdentityService.normalizePhone(certData.get("phone")).equals(IdentityService.normalizePhone(req.getPhone())))
             throw new BusinessException("본인인증 정보와 입력한 이름 또는 휴대폰 번호가 다릅니다.");
-        identityService.consumeCertification(req.getImpUid(), req.getEmail(), "SIGNUP");
 
         UserDto dto = new UserDto();
         dto.setEmail(req.getEmail());
@@ -79,10 +78,12 @@ public class AuthService {
         dto.setPhone(IdentityService.normalizePhone(certData.get("phone")));
         dto.setAddress(req.getAddress());
         dto.setAddressDetail(req.getAddressDetail());
-        dto.setEmailVerifyToken(UUID.randomUUID().toString());
 
         userDao.insertUser(dto);
-        emailService.sendVerificationEmail(dto.getEmail(), dto.getEmailVerifyToken());
+        // 본인인증 1회 사용 기록에 새 USER_ID 를 남긴다. 이미 쓴 인증이면 409 로 가입 전체가 롤백된다.
+        identityService.consumeCertification(req.getImpUid(), dto.getUserId(), "SIGNUP");
+        String token = userTokenService.issue(dto.getUserId(), UserTokenService.EMAIL_VERIFY, UserTokenService.EMAIL_VERIFY_TTL);
+        emailService.sendVerificationEmail(dto.getEmail(), token);
     }
 
     /**
@@ -192,13 +193,7 @@ public class AuthService {
         UserDto user = userDao.findByEmail(email);
         if (user == null || !acquireMailQuota(user)) return;
 
-        String token = UUID.randomUUID().toString();
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.HOUR, 1);
-
-        user.setPasswordResetToken(token);
-        user.setPasswordResetExpiry(cal.getTime());
-        userDao.updatePasswordResetToken(user);
+        String token = userTokenService.issue(user.getUserId(), UserTokenService.PASSWORD_RESET, UserTokenService.PASSWORD_RESET_TTL);
         emailService.sendPasswordResetEmail(email, token);
     }
 
@@ -206,22 +201,27 @@ public class AuthService {
     public void resetPassword(String token, String newPassword) {
         validator.validatePassword(newPassword);
 
-        UserDto user = userDao.findByPasswordResetToken(token);
-        if (user == null) throw new BusinessException("유효하지 않은 링크입니다.");
-        if (new Date().after(user.getPasswordResetExpiry()))
+        UserTokenDto found = userTokenService.find(UserTokenService.PASSWORD_RESET, token);
+        if (found == null) throw new BusinessException("유효하지 않은 링크입니다.");
+        if (new Date().after(found.getExpiresAt()))
             throw new BusinessException("만료된 링크입니다. 다시 요청해 주세요.");
 
+        UserDto user = new UserDto();
+        user.setUserId(found.getUserId());
         user.setPassword(passwordEncoder.encode(newPassword));
         userDao.updatePassword(user);
-        userDao.clearPasswordResetToken(user.getUserId());
+        userTokenService.delete(found.getUserId(), UserTokenService.PASSWORD_RESET);
         // 비밀번호를 재설정하면 기존 로그인(리프레시 토큰)을 모두 끊는다.
-        refreshTokenDao.deleteByUserId(user.getUserId());
+        refreshTokenDao.deleteByUserId(found.getUserId());
     }
 
+    /** 인증 메일 링크 확인. 없는 토큰이거나 24시간이 지났으면 false(인증 메일을 다시 받아야 한다). */
+    @Transactional
     public boolean verifyEmail(String token) {
-        UserDto user = userDao.findByEmailVerifyToken(token);
-        if (user == null) return false;
-        userDao.updateEmailVerified(token);
+        UserTokenDto found = userTokenService.find(UserTokenService.EMAIL_VERIFY, token);
+        if (found == null || new Date().after(found.getExpiresAt())) return false;
+        userDao.updateEmailVerified(found.getUserId());
+        userTokenService.delete(found.getUserId(), UserTokenService.EMAIL_VERIFY);
         return true;
     }
 
@@ -229,9 +229,7 @@ public class AuthService {
     public void resendVerifyEmail(String email) throws Exception {
         UserDto user = userDao.findByEmail(email);
         if (user == null || "Y".equals(user.getEmailVerified()) || !acquireMailQuota(user)) return;
-        String token = UUID.randomUUID().toString();
-        user.setEmailVerifyToken(token);
-        userDao.updateEmailVerifyToken(user);
+        String token = userTokenService.issue(user.getUserId(), UserTokenService.EMAIL_VERIFY, UserTokenService.EMAIL_VERIFY_TTL);
         emailService.sendVerificationEmail(email, token);
     }
 

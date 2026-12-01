@@ -50,8 +50,6 @@ public class PriceAlertService {
 
         dto.setUserId(user.getUserId());
         dto.setItemId(item.getItemId());
-        dto.setTicker(item.getTicker());
-        dto.setStockName(item.getItemNm());
         alertDao.insertAlert(dto);
     }
 

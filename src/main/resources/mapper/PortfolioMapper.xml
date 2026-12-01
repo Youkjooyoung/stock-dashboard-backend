@@ -5,28 +5,31 @@
 <mapper namespace="com.stock.dashboard.dao.PortfolioDao">
 
     <insert id="insertPortfolio" parameterType="com.stock.dashboard.dto.PortfolioDto">
-        INSERT INTO portfolio (user_id, ticker, stock_name, quantity, buy_price, buy_date)
-        VALUES (#{userId}, #{ticker}, #{stockName}, #{quantity}, #{buyPrice}, #{buyDate})
+        INSERT INTO PORTFOLIO (USER_ID, ITEM_ID, QUANTITY, BUY_PRICE, BUY_DATE, CREATED_AT)
+        VALUES (#{userId}, #{itemId}, #{quantity}, #{buyPrice}, STR_TO_DATE(#{buyDate}, '%Y%m%d'), NOW())
     </insert>
 
+    <!-- 종목코드·종목명은 STOCK_ITEM 에서 가져온다. 화면은 매수일을 yyyyMMdd 문자열로 쓴다. -->
     <select id="selectByUserId" parameterType="int" resultType="com.stock.dashboard.dto.PortfolioDto">
-        SELECT portfolio_id,
-               user_id,
-               ticker,
-               stock_name,
-               quantity,
-               buy_price,
-               buy_date,
-               DATE_FORMAT(created_at, '%Y-%m-%d') AS created_at
-        FROM portfolio
-        WHERE user_id = #{userId}
-        ORDER BY created_at DESC
+        SELECT P.PORTFOLIO_ID,
+               P.USER_ID,
+               P.ITEM_ID,
+               I.TICKER,
+               I.ITEM_NM AS STOCK_NAME,
+               P.QUANTITY,
+               P.BUY_PRICE,
+               DATE_FORMAT(P.BUY_DATE, '%Y%m%d') AS BUY_DATE,
+               DATE_FORMAT(P.CREATED_AT, '%Y-%m-%d') AS CREATED_AT
+        FROM PORTFOLIO P
+        JOIN STOCK_ITEM I ON I.ITEM_ID = P.ITEM_ID
+        WHERE P.USER_ID = #{userId}
+        ORDER BY P.CREATED_AT DESC
     </select>
 
     <delete id="deletePortfolio">
-        DELETE FROM portfolio
-        WHERE portfolio_id = #{portfolioId}
-        AND user_id = #{userId}
+        DELETE FROM PORTFOLIO
+        WHERE PORTFOLIO_ID = #{portfolioId}
+        AND USER_ID = #{userId}
     </delete>
 
 </mapper>

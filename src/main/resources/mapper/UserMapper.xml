@@ -20,34 +20,23 @@
     <select id="findByEmail" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
         SELECT USER_ID, EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
                ADDRESS, ADDRESS_DETAIL,
-               EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN,
+               EMAIL_VERIFIED,
                LOGIN_FAIL_CNT, ACCOUNT_LOCKED, LOCKED_UNTIL, CREATED_AT, ROLE,
                DELETED_AT, DELETE_REASON, FORCE_PW_CHANGE
         FROM USERS
         WHERE EMAIL = #{email} AND DELETED_AT IS NULL
     </select>
 
-    <select id="findByPasswordResetToken" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
-        SELECT USER_ID, EMAIL, PASSWORD_RESET_TOKEN, PASSWORD_RESET_EXPIRY
-        FROM USERS
-        WHERE PASSWORD_RESET_TOKEN = #{token}
-    </select>
-
-    <select id="findByEmailVerifyToken" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
-        SELECT USER_ID, EMAIL, EMAIL_VERIFIED
-        FROM USERS
-        WHERE EMAIL_VERIFY_TOKEN = #{token}
-    </select>
-
-    <insert id="insertUser" parameterType="com.stock.dashboard.dto.UserDto">
+    <!-- 가입 직후 본인인증 사용 기록·인증 메일 토큰에 USER_ID 가 필요해 생성된 키를 돌려받는다 -->
+    <insert id="insertUser" parameterType="com.stock.dashboard.dto.UserDto" useGeneratedKeys="true" keyProperty="userId" keyColumn="USER_ID">
         INSERT INTO USERS (
             EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
             ADDRESS, ADDRESS_DETAIL,
-            EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN, CREATED_AT
+            EMAIL_VERIFIED, CREATED_AT
         ) VALUES (
             #{email}, #{password}, #{name}, #{nickname}, #{phone},
             #{address}, #{addressDetail},
-            'N', #{emailVerifyToken}, NOW()
+            'N', NOW()
         )
     </insert>
 
@@ -74,30 +63,8 @@
         SELECT ITEM_ID FROM USER_WATCHLIST WHERE USER_ID = #{param1}
     </select>
 
-    <update id="updatePasswordResetToken" parameterType="com.stock.dashboard.dto.UserDto">
-        UPDATE USERS
-        SET PASSWORD_RESET_TOKEN = #{passwordResetToken},
-            PASSWORD_RESET_EXPIRY = #{passwordResetExpiry}
-        WHERE USER_ID = #{userId}
-    </update>
-
-    <update id="clearPasswordResetToken" parameterType="int">
-        UPDATE USERS
-        SET PASSWORD_RESET_TOKEN = NULL,
-            PASSWORD_RESET_EXPIRY = NULL
-        WHERE USER_ID = #{userId}
-    </update>
-
-    <update id="updateEmailVerified" parameterType="String">
-        UPDATE USERS
-        SET EMAIL_VERIFIED = 'Y', EMAIL_VERIFY_TOKEN = NULL
-        WHERE EMAIL_VERIFY_TOKEN = #{token}
-    </update>
-
-    <update id="updateEmailVerifyToken" parameterType="com.stock.dashboard.dto.UserDto">
-        UPDATE USERS
-        SET EMAIL_VERIFY_TOKEN = #{emailVerifyToken}
-        WHERE USER_ID = #{userId}
+    <update id="updateEmailVerified">
+        UPDATE USERS SET EMAIL_VERIFIED = 'Y' WHERE USER_ID = #{param1}
     </update>
 
     <update id="updateLoginFail" parameterType="String">
@@ -121,7 +88,7 @@
 
     <select id="findById" resultType="com.stock.dashboard.dto.UserDto">
         SELECT USER_ID, EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
-               EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN,
+               EMAIL_VERIFIED,
                LOGIN_FAIL_CNT, ACCOUNT_LOCKED, LOCKED_UNTIL, CREATED_AT, ROLE,
                DELETED_AT, FORCE_PW_CHANGE
         FROM USERS
@@ -129,17 +96,17 @@
     </select>
 
     <select id="findProfileImageUrl" parameterType="long" resultType="string">
-	 SELECT profile_image_url FROM USERS WHERE USER_ID = #{userId}
+	 SELECT PROFILE_IMAGE_URL FROM USERS WHERE USER_ID = #{userId}
     </select>
 
     <update id="updateProfileImageUrl">
-         UPDATE USERS SET profile_image_url = #{imageUrl} WHERE USER_ID = #{userId}
+         UPDATE USERS SET PROFILE_IMAGE_URL = #{imageUrl} WHERE USER_ID = #{userId}
     </update>
 
     <select id="findByEmailIncludeDeleted" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
         SELECT USER_ID, EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
                ADDRESS, ADDRESS_DETAIL,
-               EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN,
+               EMAIL_VERIFIED,
                LOGIN_FAIL_CNT, ACCOUNT_LOCKED, LOCKED_UNTIL, CREATED_AT, ROLE,
                DELETED_AT, DELETE_REASON, FORCE_PW_CHANGE
         FROM USERS
@@ -196,25 +163,8 @@
           AND DELETED_AT &lt; NOW() - INTERVAL 14 DAY
     </select>
 
-    <delete id="purgeWatchlist">
-        DELETE FROM USER_WATCHLIST WHERE USER_ID = #{userId}
-    </delete>
-
-    <delete id="purgePriceAlerts">
-        DELETE FROM PRICE_ALERT WHERE USER_ID = #{userId}
-    </delete>
-
-    <!-- 채팅 내용은 남기되 누가 썼는지(이메일·닉네임)는 지운다 -->
-    <update id="anonymizeChatMessages">
-        UPDATE CHAT_MESSAGE SET USER_EMAIL = NULL, NICKNAME = '탈퇴한 회원' WHERE USER_EMAIL = #{email}
-    </update>
-
-    <!-- 본인인증 1회 사용 기록(IMP_UID)은 재사용 방지용으로 남기고 이메일만 지운다 -->
-    <update id="clearCertificationEmail">
-        UPDATE CERTIFICATION_USE SET USER_EMAIL = NULL WHERE USER_EMAIL = #{email}
-    </update>
-
-    <!-- portfolio, USER_SOCIAL 은 ON DELETE CASCADE 로 함께 지워진다. 탈퇴 처리된 회원만 지운다. -->
+    <!-- 탈퇴 처리된 회원만 지운다. 소유 데이터(관심종목·포트폴리오·가격알림·리프레시토큰·소셜연동·문의·USER_TOKEN)는
+         FK ON DELETE CASCADE 로 함께 지워지고, 채팅·본인인증 사용 이력·공지 작성자는 SET NULL 로 남는다(docs/DB_SCHEMA.md). -->
     <delete id="hardDeleteUser">
         DELETE FROM USERS WHERE USER_ID = #{userId} AND DELETED_AT IS NOT NULL
     </delete>

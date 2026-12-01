@@ -21,6 +21,7 @@ import com.stock.dashboard.dao.ChatDao;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.ChatMessageDto;
+import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.exception.BusinessException;
 import com.stock.dashboard.service.RequestLimiter;
@@ -72,11 +73,12 @@ public class ChatController {
         if (user == null) return;
         if (!sendLimiter.tryAcquire(String.valueOf(user.getUserId()))) return;
         // 없는 종목코드로 대화방을 만들어 메시지를 쌓지 못하게 한다.
-        if (stockDao.selectItemByTicker(ticker) == null) return;
+        StockItemDto item = stockDao.selectItemByTicker(ticker);
+        if (item == null) return;
 
         ChatMessageDto msg = new ChatMessageDto();
         msg.setTicker(ticker);
-        msg.setUserEmail(user.getEmail());
+        msg.setItemId(item.getItemId());
         msg.setSenderId(user.getUserId());
         msg.setNickname(user.getNickname() != null ? user.getNickname() : "회원" + user.getUserId());
         msg.setContent(content);
