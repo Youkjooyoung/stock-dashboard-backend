@@ -14,6 +14,12 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
+-- FK 용 자동 인덱스 ITEM_ID 는 운영에서는 이미 사라졌다(V9 주석 참고). 있을 때만 지운다.
+SET @sql = IF((SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE()
+                AND TABLE_NAME = 'STOCK_PRICE' AND INDEX_NAME = 'ITEM_ID') > 0,
+              'ALTER TABLE STOCK_PRICE DROP INDEX ITEM_ID', 'DO 0');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 SET @sql = IF(@need, 'DELETE FROM STOCK_PRICE WHERE TRADE_DATE IS NULL', 'DO 0');
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
@@ -21,7 +27,6 @@ DEALLOCATE PREPARE stmt;
 
 SET @sql = IF(@need,
     'ALTER TABLE STOCK_PRICE
-         DROP INDEX ITEM_ID,
          DROP INDEX idx_stock_price_item_trade,
          RENAME INDEX idx_stock_price_trade_item TO IDX_STOCK_PRICE_TRADE_ITEM,
          MODIFY COLUMN TRADE_DATE DATE NOT NULL,
