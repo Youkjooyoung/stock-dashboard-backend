@@ -6,8 +6,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +28,7 @@ import com.stock.dashboard.dao.InquiryDao;
 import com.stock.dashboard.dao.NoticeDao;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
+import com.stock.dashboard.dto.InquiryDto;
 import com.stock.dashboard.dto.NoticeDto;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.exception.BusinessException;
@@ -75,7 +78,7 @@ class NoticeInquiryServiceTest {
         UserDao userDao = mock(UserDao.class);
         when(userDao.findByEmail("me@test.com")).thenReturn(user(7));
         Clock clock = Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC);
-        InquiryService service = new InquiryService(inquiryDao, userDao, clock);
+        InquiryService service = new InquiryService(inquiryDao, userDao, mock(EmailService.class), clock);
 
         for (int i = 0; i < InquiryService.MAX_PER_HOUR; i++) service.create("me@test.com", "제목", "내용");
         assertThatThrownBy(() -> service.create("me@test.com", "제목", "내용")).hasMessageContaining("1시간에");
@@ -92,7 +95,7 @@ class NoticeInquiryServiceTest {
     void inquiryAnswer() {
         InquiryDao inquiryDao = mock(InquiryDao.class);
         when(inquiryDao.answer(eq(3L), anyString())).thenReturn(1);
-        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class));
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), mock(EmailService.class));
 
         service.answer(3L, " 확인했습니다 ");
         ArgumentCaptor<String> answer = ArgumentCaptor.forClass(String.class);
@@ -103,6 +106,34 @@ class NoticeInquiryServiceTest {
         assertThatThrownBy(() -> service.all("DROP")).isInstanceOf(BusinessException.class);
         service.all(null);
         verify(inquiryDao).selectAll(null);
+    }
+
+    @Test
+    @DisplayName("문의 답변 메일: 작성자에게 보내고, 소셜 자동 주소엔 안 보내며, 메일이 실패해도 답변은 성공")
+    void inquiryAnswerMail() throws Exception {
+        InquiryDao inquiryDao = mock(InquiryDao.class);
+        EmailService email = mock(EmailService.class);
+        when(inquiryDao.answer(anyLong(), anyString())).thenReturn(1);
+        when(inquiryDao.selectWithEmail(1L)).thenReturn(inquiry("me@test.com", "로그인 문의"));
+        when(inquiryDao.selectWithEmail(2L)).thenReturn(inquiry("kakao_123@kakao.com", "제목"));
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), email);
+
+        service.answer(1L, "답변");
+        verify(email).sendInquiryAnsweredEmail("me@test.com", "로그인 문의");
+
+        service.answer(2L, "답변");
+        verify(email, never()).sendInquiryAnsweredEmail(eq("kakao_123@kakao.com"), anyString());
+
+        doThrow(new RuntimeException("resend down")).when(email).sendInquiryAnsweredEmail(anyString(), anyString());
+        service.answer(1L, "답변");
+        verify(inquiryDao, times(3)).answer(anyLong(), anyString());
+    }
+
+    private static InquiryDto inquiry(String email, String title) {
+        InquiryDto dto = new InquiryDto();
+        dto.setUserEmail(email);
+        dto.setTitle(title);
+        return dto;
     }
 
     @Test
