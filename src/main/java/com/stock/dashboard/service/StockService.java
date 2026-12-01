@@ -17,9 +17,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -66,6 +66,7 @@ public class StockService {
 	private final StockDao stockDao;
 	private final EmailService emailService;
 	private final HttpClient httpClient;
+	private final CacheManager cacheManager;
 	private final ObjectMapper mapper = new ObjectMapper();
 	private final Object       priceWriteLock = new Object();
 
@@ -96,13 +97,22 @@ public class StockService {
 		return stockDao.selectPriceByTickerAndDate(ticker, startDate, endDate);
 	}
 
-	/** 하루치(basDt, yyyyMMdd) 코스피·코스닥 전체 종목 시세를 저장한다. 저장 후 관련 캐시를 모두 비운다. */
-	@Caching(evict = { @CacheEvict(value = "latestPrices", allEntries = true),
-			@CacheEvict(value = "allItems", allEntries = true),
-			@CacheEvict(value = "priceByTicker", allEntries = true) })
+	/** 하루치(basDt, yyyyMMdd) 코스피·코스닥 전체 종목 시세를 저장한다. 저장 후(중간에 실패해도) 관련 캐시를 모두 비운다. */
 	public void saveStockPrices(String basDt) throws Exception {
-		for (String market : MARKETS) {
-			saveStockPricesByMarket(basDt, market);
+		try {
+			for (String market : MARKETS) {
+				saveStockPricesByMarket(basDt, market);
+			}
+		} finally {
+			// @CacheEvict 는 같은 클래스 안 호출(saveStockPricesRange)에서는 동작하지 않아 직접 비운다.
+			evictCaches("latestPrices", "allItems", "priceByTicker");
+		}
+	}
+
+	private void evictCaches(String... names) {
+		for (String name : names) {
+			Cache cache = cacheManager.getCache(name);
+			if (cache != null) cache.clear();
 		}
 	}
 
@@ -202,25 +212,28 @@ public class StockService {
 		}
 	}
 
-	/** 한 종목의 기간(startDate~endDate) 시세를 수집해 저장하고, 새로 저장한 건수를 돌려준다. */
-	@Caching(evict = { @CacheEvict(value = "latestPrices", allEntries = true),
-			@CacheEvict(value = "priceByTicker", allEntries = true) })
+	/** 한 종목의 기간(startDate~endDate) 시세를 수집해 저장하고, 새로 저장한 건수를 돌려준다. 끝나면 시세 캐시를 비운다. */
 	public int collectTickerHistory(String ticker, String startDate, String endDate) throws Exception {
-		List<StockPriceDto> list = fetchTickerHistoryFromApi(ticker, startDate, endDate);
-		if (list.isEmpty()) {
-			log.info("[히스토리] 데이터 없음 — ticker: {}, {}~{}", ticker, startDate, endDate);
-			return 0;
-		}
-		int inserted = 0;
-		for (StockPriceDto dto : list) {
-			try {
-				if (savePrice(dto) > 0) inserted++;
-			} catch (Exception e) {
-				log.warn("[히스토리] 저장 실패 - {}: {}", dto.getItmsNm(), e.getMessage());
+		try {
+			List<StockPriceDto> list = fetchTickerHistoryFromApi(ticker, startDate, endDate);
+			if (list.isEmpty()) {
+				log.info("[히스토리] 데이터 없음 — ticker: {}, {}~{}", ticker, startDate, endDate);
+				return 0;
 			}
+			int inserted = 0;
+			for (StockPriceDto dto : list) {
+				try {
+					if (savePrice(dto) > 0) inserted++;
+				} catch (Exception e) {
+					log.warn("[히스토리] 저장 실패 - {}: {}", dto.getItmsNm(), e.getMessage());
+				}
+			}
+			log.info("[히스토리] ticker={} 신규 {}건 저장 ({}~{})", ticker, inserted, startDate, endDate);
+			return inserted;
+		} finally {
+			// collectAllHistory 가 같은 클래스 안에서 부르므로 @CacheEvict 대신 직접 비운다.
+			evictCaches("latestPrices", "priceByTicker");
 		}
-		log.info("[히스토리] ticker={} 신규 {}건 저장 ({}~{})", ticker, inserted, startDate, endDate);
-		return inserted;
 	}
 
 	/**
