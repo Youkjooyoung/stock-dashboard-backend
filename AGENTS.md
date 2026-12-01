@@ -1,7 +1,7 @@
 # Codex Guide - Backend
 
 ## Project
-- Spring Boot 3.3.10 backend for the stock dashboard.
+- Spring Boot 4.1.3 (Spring Framework 7) backend for the stock dashboard.
 - Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth, PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK).
 - Main package: `com.stock.dashboard`.
 

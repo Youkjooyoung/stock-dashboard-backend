@@ -12,7 +12,7 @@
 
 | 구분 | 사용 기술 |
 |---|---|
-| 언어·프레임워크 | Java 21, Spring Boot 3.3 |
+| 언어·프레임워크 | Java 21, Spring Boot 4.1 |
 | 데이터 | MySQL 8, MyBatis, Flyway |
 | 인증·보안 | Spring Security, JWT(Access·Refresh), Kakao·Google OAuth, PortOne 본인인증 |
 | 실시간 | WebSocket(STOMP + SockJS) |
