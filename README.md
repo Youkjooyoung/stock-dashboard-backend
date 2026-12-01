@@ -40,13 +40,14 @@
 
 ```
 src/main/java/com/stock/dashboard
-├── config/          # 캐시, 예외 처리, 외부 HTTP, 스케줄러, 웹소켓 인증 설정
+├── config/          # 캐시, 예외 처리, 외부 HTTP, 스케줄러, 웹소켓(STOMP) 설정·인증
 ├── controller/      # REST API, STOMP 메시지 처리
 ├── service/         # 비즈니스 로직 (회원, 시세, 알림, AI, 외부 연동)
 ├── dao/  dto/       # MyBatis 매퍼 인터페이스, 요청·응답 객체
 ├── exception/       # BusinessException (사용자에게 보여줄 오류)
-├── scheduler/       # 시세 수집, 가격 알림 검사
-├── SecurityConfig.java  JwtUtil.java  JwtAuthFilter.java  WebSocketConfig.java
+├── scheduler/       # 시세 수집, 가격 알림 검사, 탈퇴 회원 삭제
+├── security/        # SecurityConfig, JWT 발급·검증(JwtUtil, JwtAuthFilter), 토큰 해시
+└── validation/      # 입력값 검사(InputValidator)
 src/main/resources
 ├── mapper/          # MyBatis SQL
 ├── db/migration/    # Flyway 마이그레이션 (V1__baseline.sql ...)

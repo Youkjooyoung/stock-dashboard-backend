@@ -65,13 +65,12 @@ These rules come from the 2026-10-15 security review. Each one closes a problem 
 ## Deployment Notes
 - Production runs on AWS and is deployed through GitHub Actions after push to `main`.
 - `main` is protected (PR required, `Test & Package (JDK 21)` must pass, admins included). Never commit or push to `main` directly.
-- Start each task on a new branch from `main` (`feat/`, `fix/`, `refactor/`, `docs/`, `ci/` + short description).
+- Branches are only `main`, `dev` (features, refactors), `fix` (bugs) and `docs` (documents). Do not create other branches. After a PR is merged, reset `dev`, `fix` and `docs` to `main`.
 - After completing backend work, push the branch and merge it through a PR, then verify the Backend Auto Deploy workflow result.
 - Before deployment, verify required environment variables are set on the server.
 - Rotate any credential that was previously committed or shared in plain text.
 
 ## Latest Verified State
-- Date: 2026-05-04
-- AI analysis service sets an explicit request timeout on the Anthropic SDK client.
-- Price alert scheduler catches active-alert lookup failures and logs them as warnings.
+- Date: 2026-12-01
+- Spring Boot 4.1.3 with no deprecated API warnings (PR #33); unit tests pass and the Backend Auto Deploy succeeded.
 - Required final checks before handoff: `./mvnw test`, `./mvnw clean package -DskipTests`, GitHub Actions deploy success.
