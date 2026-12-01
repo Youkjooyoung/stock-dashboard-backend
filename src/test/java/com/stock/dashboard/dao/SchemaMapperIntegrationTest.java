@@ -17,7 +17,6 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import com.stock.dashboard.dto.ChatMessageDto;
 import com.stock.dashboard.dto.PortfolioDto;
@@ -26,7 +25,6 @@ import com.stock.dashboard.dto.RefreshTokenDto;
 import com.stock.dashboard.dto.UserDto;
 
 /** 리팩토링한 매퍼(ITEM_ID·USER_ID 조인, 관리자 camelCase 키)가 실제 MySQL 스키마에서 도는지 확인한다. */
-@Testcontainers
 @MybatisTest
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
