@@ -110,6 +110,7 @@ public class AuthController {
                     + "&redirect_uri=" + redirectUri + "&response_type=code";
             default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
         };
+        socialLoginService.checkLinkAllowed(email);
         String state = linkStateStore.issue(email, normalized);
         return ResponseEntity.ok(Map.of("url", authorizeUrl + "&state=" + state));
     }

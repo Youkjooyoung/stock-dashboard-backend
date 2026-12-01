@@ -108,6 +108,8 @@ public class IdentityService {
     public void deleteAccount(String email, String verifyToken, String deleteReason) {
         requireVerifyToken(verifyToken);
         UserDto user = getVerifiedUser(email, verifyToken);
+        if ("ADMIN".equals(user.getRole()))
+            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 탈퇴할 수 없습니다.");
         refreshTokenDao.deleteByUserId(user.getUserId());
         userDao.softDeleteUser(user.getUserId(), deleteReason != null ? deleteReason : "");
     }
