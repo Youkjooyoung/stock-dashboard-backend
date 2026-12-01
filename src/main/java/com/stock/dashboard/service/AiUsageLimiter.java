@@ -12,7 +12,7 @@ import com.stock.dashboard.exception.BusinessException;
 
 /**
  * 사용자별 AI 분석 호출 횟수 제한(최근 1시간 기준).
- * OpenAI 호출은 건마다 요금이 나가므로, 로그인만 하면 무제한으로 호출되던 문제를 막는다.
+ * Claude API 호출은 건마다 요금이 나가므로, 로그인만 하면 무제한으로 호출되던 문제를 막는다.
  * 서버 한 대(메모리) 기준 구현이다.
  */
 @Component

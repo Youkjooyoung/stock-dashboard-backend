@@ -1,4 +1,4 @@
--- STOCK_PRICE 정리(운영 수동 적용). Flyway V11 과 같은 결과를 만든다. docs/STOCK_PRICE_UNIQUE.md 참고.
+-- STOCK_PRICE 정리(운영 수동 적용). Flyway V11 과 같은 결과를 만든다. docs/DB_SCHEMA.md 의 "운영 적용 순서" 참고.
 --
 -- 언제: 과거 시세 수집이 끝나고, 운영 DB 를 mysqldump 로 백업한 뒤, 백엔드 리팩토링 배포(V7~V11) 전에.
 --       테이블이 커서 몇 분 걸릴 수 있다. 실행하는 동안 시세 저장이 잠깐 기다릴 수 있으니 사용자가 적은 시간에 한다.
