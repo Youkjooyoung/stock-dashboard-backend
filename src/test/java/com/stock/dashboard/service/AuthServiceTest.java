@@ -375,7 +375,10 @@ class AuthServiceTest {
             when(refreshTokenDao.findByToken("unknown-r")).thenReturn(null);
             when(refreshTokenDao.findByPrevToken("unknown-r")).thenReturn(null);
 
-            assertThatThrownBy(() -> authService.refresh("unknown-r")).hasMessageContaining("Refresh Token");
+            // 프론트는 401·403 일 때만 로그아웃 처리한다. 400 이면 로그인 상태에 갇힌다.
+            assertThatThrownBy(() -> authService.refresh("unknown-r"))
+                    .isInstanceOf(com.stock.dashboard.exception.BusinessException.class)
+                    .extracting("status").isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
             verify(jwtUtil, never()).generateRefreshToken(anyString());
         }
 
