@@ -41,6 +41,7 @@ class PortoneServiceTest {
         return res;
     }
 
+    @SuppressWarnings("unchecked")
     private void stub(HttpResponse<String> certification) throws Exception {
         HttpResponse<String> token = response(200, "{\"code\":0,\"response\":{\"access_token\":\"t\"}}");
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))

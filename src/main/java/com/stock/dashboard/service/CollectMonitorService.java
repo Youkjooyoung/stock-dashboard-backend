@@ -45,7 +45,7 @@ public class CollectMonitorService {
      * shortcut: 공휴일도 평일이면 누락으로 보인다. 휴장일 달력이 생기면 그 날은 뺀다.
      */
     static List<Map<String, Object>> computeGaps(Map<String, Long> counts, LocalDate today, int days) {
-        long max = counts.values().stream().mapToLong(Long::longValue).max().orElse(0);
+        long max = counts.values().stream().mapToLong(v -> v).max().orElse(0);
         List<Map<String, Object>> result = new ArrayList<>();
         for (int i = 1; i <= days; i++) {
             LocalDate d = today.minusDays(i);
