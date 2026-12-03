@@ -164,6 +164,11 @@ public class IdentityService {
             throw new BusinessException("본인인증 정보가 탈퇴 계정 정보와 일치하지 않습니다.");
         }
         consumeCertification(impUid, deletedUser.getUserId(), "RECOVER");
+        // 소셜 대체 이메일(kakao_…@kakao.com)은 메일을 받을 수 없다. 비밀번호 없이 되살리고 소셜 로그인으로 들어오게 한다.
+        if (SocialLoginService.isPlaceholderEmail(email)) {
+            userDao.restoreUser(deletedUser.getUserId());
+            return Map.of("message", "계정이 복구되었습니다. 가입하신 카카오·구글 로그인으로 이용해주세요.");
+        }
         String tempPassword = generateTempPassword();
         deletedUser.setPassword(passwordEncoder.encode(tempPassword));
         userDao.updatePassword(deletedUser);

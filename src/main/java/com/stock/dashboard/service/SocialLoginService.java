@@ -66,18 +66,19 @@ public class SocialLoginService {
      * 1) 이 소셜 계정이 기존 회원에게 연동돼 있으면 그 회원으로 로그인한다.
      * 2) 아니면 소셜 이메일로 회원을 찾거나 새로 만든다(processSocialLogin).
      */
-    private Map<String, String> handleSocialLogin(String provider, String prefix, String email, String nickname) {
+    Map<String, String> handleSocialLogin(String provider, String prefix, String email, String nickname) {
         UserSocialDto linked = userSocialDao.selectByProviderAndEmail(provider, email);
         if (linked != null) {
             UserDto linkedUser = userDao.findById(linked.getUserId());
-            if (linkedUser != null) {
-                authService.ensureNotLocked(linkedUser);
-                Map<String, String> tokens = authService.issueTokens(linkedUser);
-                tokens.put("nickname", nickname);
-                return tokens;
-            }
+            // 연동된 회원이 탈퇴(soft delete)했으면 소셜 이메일로 새 계정을 만들지 않는다.
+            if (linkedUser == null)
+                throw new BusinessException(HttpStatus.FORBIDDEN, "탈퇴 처리된 계정입니다. 계정 복구 후 이용해주세요.");
+            authService.ensureNotLocked(linkedUser);
+            Map<String, String> tokens = authService.issueTokens(linkedUser);
+            tokens.put("nickname", nickname);
+            return tokens;
         }
-        return processSocialLogin(email, nickname, prefix);
+        return processSocialLogin(provider, email, nickname, prefix);
     }
 
     /** 소셜 연동을 시작해도 되는 계정인지 확인한다. 관리자 계정은 소셜 로그인으로 들어오지 못하게 연동을 막는다. */
@@ -152,6 +153,11 @@ public class SocialLoginService {
         return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
     }
 
+    /** kakaoEmail·googleEmail 이 인증된 이메일이 없을 때 만드는 대체 이메일인지. 이 주소로는 메일을 받을 수 없다. */
+    static boolean isPlaceholderEmail(String email) {
+        return email != null && email.matches("(kakao_\\d+@kakao|google_\\d+@google)\\.com");
+    }
+
     private String fetchAccessToken(String url, String body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -194,10 +200,15 @@ public class SocialLoginService {
     }
 
     // 소셜 이메일로 회원을 찾고, 없으면 새로 만든다. 탈퇴한 계정은 복구 전까지 로그인할 수 없다.
-    private Map<String, String> processSocialLogin(String email, String nickname, String prefix) {
+    // 이 소셜 계정을 회원에게 연동해 두어, 계정 설정에 연동됨으로 보이게 한다.
+    private Map<String, String> processSocialLogin(String provider, String email, String nickname, String prefix) {
         UserDto user = userDao.findByEmailIncludeDeleted(email);
+        // 복구는 회원가입 화면에서 이메일+본인인증으로 한다. 대체 이메일은 본인도 모르므로 알려 준다(이 소셜 계정의 주인에게만 보인다).
         if (user != null && user.getDeletedAt() != null)
-            throw new BusinessException(HttpStatus.FORBIDDEN, "탈퇴 처리된 계정입니다. 계정 복구 후 이용해주세요.");
+            throw new BusinessException(HttpStatus.FORBIDDEN,
+                    "탈퇴 처리된 계정입니다. 회원가입 화면에서 " + email + " 으로 본인인증 후 계정을 복구해주세요.");
+        if (user != null && "ADMIN".equals(user.getRole()))
+            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 로그인을 사용할 수 없습니다.");
         if (user != null) {
             authService.ensureNotLocked(user);
         } else {
@@ -207,6 +218,15 @@ public class SocialLoginService {
             newUser.setPassword(passwordEncoder.encode(prefix + System.currentTimeMillis()));
             userDao.insertUser(newUser);
             user = userDao.findByEmail(email);
+        }
+
+        // 같은 서비스의 다른 소셜 계정이 이미 연동돼 있으면 건너뛴다.
+        if (userSocialDao.checkSocialLink(user.getUserId(), provider) == 0) {
+            UserSocialDto dto = new UserSocialDto();
+            dto.setUserId(user.getUserId());
+            dto.setProvider(provider);
+            dto.setProviderEmail(email);
+            userSocialDao.insertSocial(dto);
         }
 
         Map<String, String> tokens = authService.issueTokens(user);
