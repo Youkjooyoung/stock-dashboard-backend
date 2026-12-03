@@ -2,6 +2,7 @@ package com.stock.dashboard.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -276,6 +277,23 @@ class IdentityServiceTest {
             verify(userDao).restoreUser(1);
             verify(userDao).updateForcePwChange(1, "Y");
             verify(emailService, times(1)).sendTempPasswordEmail(eq("me@test.com"), anyString());
+        }
+
+        @Test
+        @DisplayName("소셜 대체 이메일 계정은 임시 비밀번호·메일 없이 복구한다")
+        void recover_socialPlaceholderEmail() throws Exception {
+            UserDto deleted = deletedUser(1000L);
+            deleted.setEmail("kakao_123@kakao.com");
+            when(userDao.findByEmailIncludeDeleted("kakao_123@kakao.com")).thenReturn(deleted);
+            when(portoneService.getCertification("imp_1")).thenReturn(cert("홍길동", "010-1234-5678"));
+
+            Map<String, String> res = identityService.recoverAccount("kakao_123@kakao.com", "imp_1");
+
+            assertThat(res.get("message")).contains("카카오·구글 로그인");
+            verify(certificationUseDao).insertUse("imp_1", 1, "RECOVER");
+            verify(userDao).restoreUser(1);
+            verify(userDao, never()).updatePassword(any());
+            verify(emailService, never()).sendTempPasswordEmail(anyString(), anyString());
         }
     }
 
