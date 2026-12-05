@@ -7,6 +7,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -51,14 +52,14 @@ public class SocialLoginService {
         JsonNode info   = fetchKakaoUser(code, kakaoRedirectUri);
         String nickname = info.path("properties").path("nickname").asText("");
         if (nickname.isEmpty()) nickname = "카카오 사용자";
-        return handleSocialLogin("KAKAO", "KAKAO_", kakaoEmail(info), nickname);
+        return handleSocialLogin("KAKAO", kakaoEmail(info), nickname);
     }
 
     public Map<String, String> googleLogin(String code) throws Exception {
         JsonNode info   = fetchGoogleUser(code, googleRedirectUri);
         String nickname = info.path("name").asText("");
         if (nickname.isEmpty()) nickname = "구글 사용자";
-        return handleSocialLogin("GOOGLE", "GOOGLE_", googleEmail(info), nickname);
+        return handleSocialLogin("GOOGLE", googleEmail(info), nickname);
     }
 
     /**
@@ -66,19 +67,28 @@ public class SocialLoginService {
      * 1) 이 소셜 계정이 기존 회원에게 연동돼 있으면 그 회원으로 로그인한다.
      * 2) 아니면 소셜 이메일로 회원을 찾거나 새로 만든다(processSocialLogin).
      */
-    Map<String, String> handleSocialLogin(String provider, String prefix, String email, String nickname) {
+    Map<String, String> handleSocialLogin(String provider, String email, String nickname) {
         UserSocialDto linked = userSocialDao.selectByProviderAndEmail(provider, email);
         if (linked != null) {
-            UserDto linkedUser = userDao.findById(linked.getUserId());
-            // 연동된 회원이 탈퇴(soft delete)했으면 소셜 이메일로 새 계정을 만들지 않는다.
-            if (linkedUser == null)
-                throw new BusinessException(HttpStatus.FORBIDDEN, "탈퇴 처리된 계정입니다. 계정 복구 후 이용해주세요.");
-            authService.ensureNotLocked(linkedUser);
+            // 탈퇴 회원도 조회한다. 회원이 파기되면 USER_SOCIAL 은 CASCADE 로 함께 지워진다.
+            UserDto linkedUser = userDao.findByIdIncludeDeleted(linked.getUserId());
+            checkSocialLoginAllowed(linkedUser);
             Map<String, String> tokens = authService.issueTokens(linkedUser);
             tokens.put("nickname", nickname);
             return tokens;
         }
-        return processSocialLogin(provider, email, nickname, prefix);
+        return processSocialLogin(provider, email, nickname);
+    }
+
+    /** 연동 분기와 이메일 분기 모두에서 쓰는 검사: 탈퇴, 관리자, 잠금. */
+    private void checkSocialLoginAllowed(UserDto user) {
+        // 복구는 회원가입 화면에서 이메일+본인인증으로 한다. 대체 이메일은 본인도 모르므로 알려 준다(이 소셜 계정의 주인에게만 보인다).
+        if (user.getDeletedAt() != null)
+            throw new BusinessException(HttpStatus.FORBIDDEN,
+                    "탈퇴 처리된 계정입니다. 회원가입 화면에서 " + user.getEmail() + " 으로 본인인증 후 계정을 복구해주세요.");
+        if ("ADMIN".equals(user.getRole()))
+            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 로그인을 사용할 수 없습니다.");
+        authService.ensureNotLocked(user);
     }
 
     /** 소셜 연동을 시작해도 되는 계정인지 확인한다. 관리자 계정은 소셜 로그인으로 들어오지 못하게 연동을 막는다. */
@@ -201,21 +211,19 @@ public class SocialLoginService {
 
     // 소셜 이메일로 회원을 찾고, 없으면 새로 만든다. 탈퇴한 계정은 복구 전까지 로그인할 수 없다.
     // 이 소셜 계정을 회원에게 연동해 두어, 계정 설정에 연동됨으로 보이게 한다.
-    private Map<String, String> processSocialLogin(String provider, String email, String nickname, String prefix) {
+    private Map<String, String> processSocialLogin(String provider, String email, String nickname) {
         UserDto user = userDao.findByEmailIncludeDeleted(email);
-        // 복구는 회원가입 화면에서 이메일+본인인증으로 한다. 대체 이메일은 본인도 모르므로 알려 준다(이 소셜 계정의 주인에게만 보인다).
-        if (user != null && user.getDeletedAt() != null)
-            throw new BusinessException(HttpStatus.FORBIDDEN,
-                    "탈퇴 처리된 계정입니다. 회원가입 화면에서 " + email + " 으로 본인인증 후 계정을 복구해주세요.");
-        if (user != null && "ADMIN".equals(user.getRole()))
-            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 로그인을 사용할 수 없습니다.");
         if (user != null) {
-            authService.ensureNotLocked(user);
+            checkSocialLoginAllowed(user);
+            // 남이 이 이메일로 먼저 가입해 둔 미인증 계정에 연동되지 않게 한다(계정 선점).
+            // 이메일 가입은 본인인증 때문에 NAME 이 있고, 소셜 가입은 NAME 없이 'N' 으로 만들어지므로 기존 소셜 회원은 막지 않는다.
+            if (!"Y".equals(user.getEmailVerified()) && user.getName() != null && !user.getName().isBlank())
+                throw new BusinessException(HttpStatus.FORBIDDEN, "이메일 인증을 먼저 완료한 뒤 소셜 로그인을 이용해주세요.");
         } else {
-            // 소셜 회원은 비밀번호로 로그인하지 않는다. 그래도 컬럼이 비지 않도록 아무도 모르는 값을 넣는다.
+            // 소셜 회원은 비밀번호로 로그인하지 않는다. 그래도 컬럼이 비지 않도록 추측할 수 없는 값을 넣는다(UUID v4 는 SecureRandom).
             UserDto newUser = new UserDto();
             newUser.setEmail(email);
-            newUser.setPassword(passwordEncoder.encode(prefix + System.currentTimeMillis()));
+            newUser.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
             userDao.insertUser(newUser);
             user = userDao.findByEmail(email);
         }

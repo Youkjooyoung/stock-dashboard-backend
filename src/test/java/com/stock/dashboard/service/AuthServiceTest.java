@@ -11,8 +11,14 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -294,6 +300,48 @@ class AuthServiceTest {
                 assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"));
             }
             assertThat(authService.login(loginReq("me@test.com", "P@ssw0rd!"), "1.2.3.4")).containsEntry("accessToken", "a");
+        }
+
+        @Test
+        @DisplayName("[보안] 동시에 보낸 로그인 요청도 같은 IP 에서는 5번까지만 비밀번호를 비교한다")
+        void concurrentFailures_limitedToFive() throws Exception {
+            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
+            when(userDao.findByEmail("me@test.com")).thenReturn(user);
+
+            int threads = 20;
+            ExecutorService pool = Executors.newFixedThreadPool(threads);
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    try { authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"); } catch (RuntimeException ignored) { }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> f : futures) f.get();
+            pool.shutdown();
+
+            verify(userDao, times(5)).updateLoginFail("me@test.com");
+        }
+
+        @Test
+        @DisplayName("로그인 성공은 같은 IP 의 실패 횟수에 들어가지 않는다")
+        void success_notCountedAsFailure() {
+            UserDto user = activeUser("me@test.com", "P@ssw0rd!");
+            when(userDao.findByEmail("me@test.com")).thenReturn(user);
+            when(jwtUtil.generateAccessToken(anyString(), anyString())).thenReturn("a");
+            when(jwtUtil.generateRefreshToken(anyString())).thenReturn("r");
+            when(jwtUtil.getRefreshExpiredAt()).thenReturn(new Date());
+
+            for (int i = 0; i < 3; i++) {
+                assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"));
+            }
+            authService.login(loginReq("me@test.com", "P@ssw0rd!"), "6.6.6.6");
+
+            assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"))
+                    .hasMessageContaining("남은 시도: 1회");
         }
 
         @Test
