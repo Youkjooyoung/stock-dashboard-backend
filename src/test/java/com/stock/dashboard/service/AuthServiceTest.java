@@ -496,6 +496,21 @@ class AuthServiceTest {
 
             verify(emailService, never()).sendVerificationEmail(anyString(), anyString());
         }
+
+        @Test
+        @DisplayName("[보안] 소셜 대체 주소(kakao_123@kakao.com)로는 비밀번호 재설정·인증 메일을 보내지 않는다(그 이름의 메일 계정 주인이 링크를 받는다)")
+        void placeholderEmail_getsNoMail() throws Exception {
+            UserDto social = activeUser("kakao_123@kakao.com", "P@ssw0rd!");
+            social.setEmailVerified("N");
+            when(userDao.findByEmail("kakao_123@kakao.com")).thenReturn(social);
+
+            authService.forgotPassword("kakao_123@kakao.com");
+            authService.resendVerifyEmail("kakao_123@kakao.com");
+
+            verify(userTokenService, never()).issue(anyInt(), anyString(), any());
+            verify(emailService, never()).sendPasswordResetEmail(anyString(), anyString());
+            verify(emailService, never()).sendVerificationEmail(anyString(), anyString());
+        }
     }
 
     private static com.stock.dashboard.dto.UserTokenDto token(int userId, long expiresInMs) {

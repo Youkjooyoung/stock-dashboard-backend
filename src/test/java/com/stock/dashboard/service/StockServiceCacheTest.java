@@ -48,7 +48,7 @@ class StockServiceCacheTest {
     static class Config {
         @Bean
         CacheManager cacheManager() {
-            return new ConcurrentMapCacheManager("latestPrices", "priceByTicker");
+            return new ConcurrentMapCacheManager("latestPrices");
         }
     }
 
@@ -86,21 +86,31 @@ class StockServiceCacheTest {
     }
 
     @Test
-    @DisplayName("[회귀] 전체 종목 수집(collectAllHistory) 뒤에는 종목별 시세 캐시를 다시 DB 에서 읽는다")
-    void collectAllHistory_evictsPriceByTicker() {
+    @DisplayName("[회귀] 전체 종목 수집(collectAllHistory) 뒤에는 최신 시세 캐시를 다시 DB 에서 읽는다")
+    void collectAllHistory_evictsLatestPrices() {
         StockItemDto item = new StockItemDto();
         item.setTicker("005930");
         when(stockDao.selectAllItems()).thenReturn(List.of(item));
-        when(stockDao.selectPriceByTicker("005930")).thenReturn(List.of(new StockPriceDto()));
 
-        stockService.getPriceByTicker("005930");
-        stockService.getPriceByTicker("005930");
-        verify(stockDao, times(1)).selectPriceByTicker("005930");
+        stockService.getLatestPrices();
+        stockService.getLatestPrices();
+        verify(stockDao, times(1)).selectLatestPrices();
 
         // 이 컨텍스트에는 @EnableAsync 가 없어 @Async 메소드가 같은 스레드에서 끝까지 돈다.
         stockService.collectAllHistory("20261101", "20261130", 0, false);
 
+        stockService.getLatestPrices();
+        verify(stockDao, times(2)).selectLatestPrices();
+    }
+
+    @Test
+    @DisplayName("[보안] 종목별 전체 이력은 메모리에 캐시하지 않는다(비로그인 요청으로 서버 메모리를 채우지 못하게)")
+    void priceByTicker_notCached() {
+        when(stockDao.selectPriceByTicker("005930")).thenReturn(List.of(new StockPriceDto()));
+
         stockService.getPriceByTicker("005930");
+        stockService.getPriceByTicker("005930");
+
         verify(stockDao, times(2)).selectPriceByTicker("005930");
     }
 }

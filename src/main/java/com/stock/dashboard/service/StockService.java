@@ -78,8 +78,8 @@ public class StockService {
 		return stockDao.selectLatestPrices();
 	}
 
-	// 없는 종목코드의 빈 결과는 저장하지 않는다(아무 코드나 보내 캐시를 키우지 못하게).
-	@Cacheable(value = "priceByTicker", key = "#ticker", unless = "#result.isEmpty()")
+	// 캐시하지 않는다. 로그인 없이 부르는 API 라, 종목마다 전체 이력을 크기 제한 없는 메모리 캐시에 쌓으면
+	// 종목 목록을 한 바퀴 도는 것만으로 서버 메모리를 다 쓸 수 있었다. (ITEM_ID, TRADE_DATE) 키로 DB 에서 바로 읽는다.
 	public List<StockPriceDto> getPriceByTicker(String ticker) {
 		return stockDao.selectPriceByTicker(ticker);
 	}
@@ -106,7 +106,7 @@ public class StockService {
 			if (failed != null) throw failed;
 		} finally {
 			// 실패해도 비워야 해서 @CacheEvict 대신 finally 에서 직접 비운다.
-			evictCaches("latestPrices", "priceByTicker");
+			evictCaches("latestPrices");
 		}
 	}
 
@@ -220,7 +220,7 @@ public class StockService {
 			return inserted;
 		} finally {
 			// collectAllHistory 가 같은 클래스 안에서 부르므로 @CacheEvict 대신 직접 비운다.
-			evictCaches("latestPrices", "priceByTicker");
+			evictCaches("latestPrices");
 		}
 	}
 
