@@ -9,6 +9,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.stock.dashboard.dao.UserDao;
+import com.stock.dashboard.dto.UserDto;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
+    private final UserDao userDao;
 
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
@@ -33,6 +37,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (jwtUtil.validateAccessToken(token)) {
                 String email = jwtUtil.getEmailFromAccess(token);
                 String role  = jwtUtil.getRoleFromAccess(token);
+                // 관리자 토큰은 DB 의 현재 권한을 따른다. 권한 회수·탈퇴 뒤에도 남은 토큰(최대 1시간)으로 관리자 API 를 쓰던 문제.
+                // 일반 사용자 요청은 DB 를 보지 않는다(요청마다 조회하는 비용 대신 토큰 만료에 맡긴다).
+                if ("ADMIN".equals(role)) {
+                    UserDto user = userDao.findByEmail(email);
+                    if (user == null) {
+                        filterChain.doFilter(request, response);
+                        return;
+                    }
+                    role = user.getRole();
+                }
                 List<SimpleGrantedAuthority> authorities = role != null
                     ? List.of(new SimpleGrantedAuthority("ROLE_" + role))
                     : List.of();

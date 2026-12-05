@@ -9,4 +9,8 @@
         VALUES (#{impUid}, #{userId}, #{purpose}, NOW())
     </insert>
 
+    <select id="countByImpUid" resultType="int">
+        SELECT COUNT(*) FROM CERTIFICATION_USE WHERE IMP_UID = #{impUid}
+    </select>
+
 </mapper>

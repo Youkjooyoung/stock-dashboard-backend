@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stock.dashboard.config.HttpClientConfig;
 import com.stock.dashboard.dto.NewsDto;
+import com.stock.dashboard.exception.BusinessException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +48,10 @@ public class NewsService {
         }
     });
     private final RequestLimiter upstreamLimiter = new RequestLimiter(15, Duration.ofMinutes(1), Clock.systemUTC());
+    // 비로그인 공개 API 라, 한 사람이 매번 다른 검색어로 전역 한도를 다 써 다른 사용자 뉴스를 비우지 못하게 IP 별로도 제한한다.
+    // shortcut: 키는 접속한 IP 수만큼 메모리에 남는다(서버 한 대 기준). 서버를 늘리면 Redis 같은 공용 저장소로 옮긴다.
+    private final RequestLimiter ipLimiter = new RequestLimiter(5, Duration.ofMinutes(1), Clock.systemUTC());
+    static final int MAX_QUERY_LENGTH = 50;
 
     private final HttpClient   httpClient;
     private final ObjectMapper mapper = new ObjectMapper();
@@ -55,11 +60,17 @@ public class NewsService {
     @Value("${naver.client-secret}") private String clientSecret;
     @Value("${naver.news-url}")      private String newsUrl;
 
-    public List<NewsDto> getStockNews(String query, int display) throws Exception {
+    public List<NewsDto> getStockNews(String query, int display, String clientIp) throws Exception {
+        if (query == null || query.isBlank() || query.length() > MAX_QUERY_LENGTH)
+            throw new BusinessException("검색어는 1~" + MAX_QUERY_LENGTH + "자로 입력해주세요.");
         int safeDisplay = Math.max(1, Math.min(display, MAX_DISPLAY));
         String key = query + "|" + safeDisplay;
         Cached cached = cache.get(key);
         if (cached != null && cached.at().isAfter(Instant.now().minus(CACHE_TTL))) return cached.items();
+        if (!ipLimiter.tryAcquire(clientIp)) {
+            log.warn("[뉴스] IP 별 검색 한도 초과, 저장된 결과로 응답");
+            return cached != null ? cached.items() : List.of();
+        }
         if (!upstreamLimiter.tryAcquire("naver")) {
             log.warn("[뉴스] 네이버 호출 한도 초과, 저장된 결과로 응답");
             return cached != null ? cached.items() : List.of();

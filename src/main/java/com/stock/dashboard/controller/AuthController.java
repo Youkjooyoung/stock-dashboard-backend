@@ -79,8 +79,9 @@ public class AuthController {
     // ── 소셜 로그인 ─────────────────────────────────────────────
     // 1) /{provider}/login?state=… : 카카오·구글 로그인 화면으로 보낸다. state 는 프론트가 만들어 sessionStorage 에 둔 값이다.
     // 2) 카카오·구글이 redirect-uri(프론트 /oauth/kakao 등)로 code·state 를 돌려준다.
-    // 3) 프론트가 state 가 자기가 만든 값과 같은지 확인한 뒤 /{provider}/exchange 로 code 를 보내 토큰을 JSON 으로 받는다.
-    //    남이 발급받은 code 를 심는 로그인 CSRF 는 피해자 브라우저에 그 state 가 없어서 막힌다.
+    // 3) 프론트가 state 가 자기가 만든 값과 같은지 확인한 뒤 POST /{provider}/exchange 로 code 를 보내 토큰을 JSON 으로 받는다.
+    //    남이 발급받은 code 를 심는 로그인 CSRF 는 피해자 브라우저에 그 state 가 없어서 막히고,
+    //    exchange 를 직접 부르는 것은 JSON POST 라 다른 사이트에서는 CORS preflight 에 걸린다.
 
     // 프론트가 만드는 state 형식(영문·숫자·-·_ 16~64자). 주소에 그대로 붙이므로 다른 문자는 받지 않는다.
     private static final Pattern OAUTH_STATE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{16,64}$");
@@ -128,14 +129,15 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("success", true, "provider", request.provider().toLowerCase()));
     }
 
-    @GetMapping("/kakao/exchange")
-    public ResponseEntity<Map<String, Object>> kakaoExchange(@RequestParam String code) throws Exception {
-        return withRefreshCookie(socialLoginService.kakaoLogin(code));
+    // POST + JSON 본문만 받는다. GET 이면 다른 사이트가 링크 하나로 피해자 브라우저에 공격자 계정의 리프레시 쿠키를 심을 수 있었다.
+    @PostMapping("/kakao/exchange")
+    public ResponseEntity<Map<String, Object>> kakaoExchange(@RequestBody Map<String, String> body) throws Exception {
+        return withRefreshCookie(socialLoginService.kakaoLogin(body.get("code")));
     }
 
-    @GetMapping("/google/exchange")
-    public ResponseEntity<Map<String, Object>> googleExchange(@RequestParam String code) throws Exception {
-        return withRefreshCookie(socialLoginService.googleLogin(code));
+    @PostMapping("/google/exchange")
+    public ResponseEntity<Map<String, Object>> googleExchange(@RequestBody Map<String, String> body) throws Exception {
+        return withRefreshCookie(socialLoginService.googleLogin(body.get("code")));
     }
 
     @GetMapping("/kakao/login")
@@ -237,7 +239,7 @@ public class AuthController {
     }
 
     // nginx 가 넣는 X-Real-IP(실제 접속 IP). 앱 포트(8443)는 밖에서 닫혀 있어 nginx 를 거친 요청만 온다.
-    private static String clientIp(HttpServletRequest http) {
+    static String clientIp(HttpServletRequest http) {
         String ip = http.getHeader("X-Real-IP");
         return ip != null && !ip.isBlank() ? ip.trim() : http.getRemoteAddr();
     }

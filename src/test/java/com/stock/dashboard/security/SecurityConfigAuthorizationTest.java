@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stock.dashboard.dao.UserDao;
+
 @WebMvcTest(controllers = SecurityConfigAuthorizationTest.TestEndpoints.class)
 @Import({
         SecurityConfig.class,
@@ -28,6 +30,9 @@ class SecurityConfigAuthorizationTest {
 
     @MockitoBean
     private JwtUtil jwtUtil;
+
+    @MockitoBean
+    private UserDao userDao;
 
     @Test
     void latestPricesRemainPublic() throws Exception {

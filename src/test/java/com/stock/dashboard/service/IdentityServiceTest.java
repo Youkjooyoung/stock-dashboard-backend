@@ -318,6 +318,28 @@ class IdentityServiceTest {
         }
 
         @Test
+        @DisplayName("[보안] 같은 impUid 로는 실명·전화번호를 한 번만 돌려준다(409)")
+        void verify_sameImpUidTwice_rejects() throws Exception {
+            when(portoneService.getCertification("imp_9")).thenReturn(certResult());
+
+            assertThat(identityService.verifyCertification("imp_9").get("name")).isEqualTo("홍길동");
+            assertThatThrownBy(() -> identityService.verifyCertification("imp_9"))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        }
+
+        @Test
+        @DisplayName("[보안] 가입·복구에 이미 쓴 impUid 는 조회할 수 없다(409)")
+        void verify_consumedImpUid_rejects() throws Exception {
+            when(portoneService.getCertification("imp_8")).thenReturn(certResult());
+            when(certificationUseDao.countByImpUid("imp_8")).thenReturn(1);
+
+            assertThatThrownBy(() -> identityService.verifyCertification("imp_8"))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        }
+
+        @Test
         @DisplayName("이메일 가입 활성 회원 → existingMember=true, provider=EMAIL, maskedEmail 마스킹")
         void verify_existingEmailMember() throws Exception {
             when(portoneService.getCertification("imp_1")).thenReturn(certResult());
