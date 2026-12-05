@@ -75,8 +75,8 @@ class AuthCertifyIntegrationTest {
     @DisplayName("case 2: 카카오 자동생성 이메일 회원 → provider=KAKAO, maskedEmail=null")
     void case2_existingKakaoMember_autoEmail() throws Exception {
         stubCert("imp_case2");
-        long userId = insertUser("kakao_98765@stock-dashboard.local", CERT_NAME, CERT_PHONE_NORM, null);
-        insertSocial(userId, "KAKAO", "kakao_98765@stock-dashboard.local", "2026-04-01 10:00:00");
+        long userId = insertUser("kakao_98765@kakao.com", CERT_NAME, CERT_PHONE_NORM, null);
+        insertSocial(userId, "KAKAO", "kakao_98765@kakao.com", "2026-04-01 10:00:00");
 
         mockMvc.perform(post("/api/auth/certify")
                         .contentType(MediaType.APPLICATION_JSON)
