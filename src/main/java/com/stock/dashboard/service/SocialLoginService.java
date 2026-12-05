@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,6 +39,7 @@ public class SocialLoginService {
     private final UserService           userService;
     private final UserSocialDao         userSocialDao;
     private final HttpClient            httpClient;
+    private final PlatformTransactionManager txManager;
     private final ObjectMapper          objectMapper = new ObjectMapper();
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -73,9 +76,7 @@ public class SocialLoginService {
             // 탈퇴 회원도 조회한다. 회원이 파기되면 USER_SOCIAL 은 CASCADE 로 함께 지워진다.
             UserDto linkedUser = userDao.findByIdIncludeDeleted(linked.getUserId());
             checkSocialLoginAllowed(linkedUser);
-            Map<String, String> tokens = authService.issueTokens(linkedUser);
-            tokens.put("nickname", nickname);
-            return tokens;
+            return withNickname(authService.issueTokens(linkedUser), nickname);
         }
         return processSocialLogin(provider, email, nickname);
     }
@@ -83,6 +84,10 @@ public class SocialLoginService {
     /** 연동 분기와 이메일 분기 모두에서 쓰는 검사: 탈퇴, 관리자, 잠금. */
     private void checkSocialLoginAllowed(UserDto user) {
         // 복구는 회원가입 화면에서 이메일+본인인증으로 한다. 대체 이메일은 본인도 모르므로 알려 준다(이 소셜 계정의 주인에게만 보인다).
+        // 복구 기간이 지났으면 복구 안내 대신 만료를 알린다(복구 화면으로 보내도 "기간 만료"로 막혔다).
+        if (user.getDeletedAt() != null && !IdentityService.isWithinRecoveryPeriod(user))
+            throw new BusinessException(HttpStatus.FORBIDDEN,
+                    "복구 기간(2주)이 지난 탈퇴 계정입니다. 개인정보 파기(매일 새벽 4시)가 끝나면 다시 가입할 수 있습니다.");
         if (user.getDeletedAt() != null)
             throw new BusinessException(HttpStatus.FORBIDDEN,
                     "탈퇴 처리된 계정입니다. 회원가입 화면에서 " + user.getEmail() + " 으로 본인인증 후 계정을 복구해주세요.");
@@ -163,11 +168,6 @@ public class SocialLoginService {
         return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
     }
 
-    /** kakaoEmail·googleEmail 이 인증된 이메일이 없을 때 만드는 대체 이메일인지. 이 주소로는 메일을 받을 수 없다. */
-    static boolean isPlaceholderEmail(String email) {
-        return email != null && email.matches("(kakao_\\d+@kakao|google_\\d+@google)\\.com");
-    }
-
     private String fetchAccessToken(String url, String body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -211,7 +211,13 @@ public class SocialLoginService {
 
     // 소셜 이메일로 회원을 찾고, 없으면 새로 만든다. 탈퇴한 계정은 복구 전까지 로그인할 수 없다.
     // 이 소셜 계정을 회원에게 연동해 두어, 계정 설정에 연동됨으로 보이게 한다.
+    // 회원 생성·연동 기록·토큰 저장을 한 트랜잭션으로 묶는다(중간에 실패하면 연동 없는 회원만 남았다).
+    // 소셜 서버 호출은 이 앞에서 끝나므로, 트랜잭션이 외부 응답을 기다리며 DB 연결을 잡지 않는다.
     private Map<String, String> processSocialLogin(String provider, String email, String nickname) {
+        return new TransactionTemplate(txManager).execute(status -> createOrLinkAndIssue(provider, email, nickname));
+    }
+
+    private Map<String, String> createOrLinkAndIssue(String provider, String email, String nickname) {
         UserDto user = userDao.findByEmailIncludeDeleted(email);
         if (user != null) {
             checkSocialLoginAllowed(user);
@@ -237,8 +243,12 @@ public class SocialLoginService {
             userSocialDao.insertSocial(dto);
         }
 
-        Map<String, String> tokens = authService.issueTokens(user);
-        tokens.put("nickname", nickname);
+        return withNickname(authService.issueTokens(user), nickname);
+    }
+
+    // 회원이 정한 닉네임이 있으면 그대로 두고, 없을 때만 소셜 서비스의 이름을 보여 준다(바꾼 닉네임이 로그인 때마다 덮였다).
+    private static Map<String, String> withNickname(Map<String, String> tokens, String providerNickname) {
+        if (tokens.getOrDefault("nickname", "").isBlank()) tokens.put("nickname", providerNickname);
         return tokens;
     }
 }
