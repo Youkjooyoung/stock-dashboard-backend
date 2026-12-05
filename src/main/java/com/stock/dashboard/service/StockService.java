@@ -90,10 +90,20 @@ public class StockService {
 
 	/** 하루치(basDt, yyyyMMdd) 코스피·코스닥 전체 종목 시세를 저장한다. 저장 후(중간에 실패해도) 관련 캐시를 모두 비운다. */
 	public void saveStockPrices(String basDt) throws Exception {
+		Exception failed = null;
 		try {
+			// 한 시장이 실패해도 다른 시장은 계속 수집하고, 끝난 뒤 실패를 알린다.
 			for (String market : MARKETS) {
-				saveStockPricesByMarket(basDt, market);
+				try {
+					saveStockPricesByMarket(basDt, market);
+				} catch (InterruptedException e) {
+					throw e; // 서버 종료 중이면 다음 시장으로 넘어가지 않는다
+				} catch (Exception e) {
+					log.warn("[저장] {} 수집 실패 ({}): {}", market, basDt, e.getMessage());
+					if (failed == null) failed = e;
+				}
 			}
+			if (failed != null) throw failed;
 		} finally {
 			// 실패해도 비워야 해서 @CacheEvict 대신 finally 에서 직접 비운다.
 			evictCaches("latestPrices", "priceByTicker");
@@ -227,25 +237,31 @@ public class StockService {
 	}
 
 	// 실패하면 2초, 4초 쉬고 최대 3번까지 다시 시도한다.
+	// 4xx(429 제외: 키 만료·잘못된 요청)는 다시 보내도 같아서 바로 실패하고, 종료 중 인터럽트는 삼키지 않는다.
 	private String sendWithRetry(URI uri) throws Exception {
 		Exception last = new RuntimeException("외부 주식 API 호출에 실패했습니다.");
 		for (int attempt = 1; attempt <= MAX_RETRY; attempt++) {
+			HttpRequest request = HttpRequest.newBuilder()
+					.uri(uri)
+					.timeout(API_TIMEOUT)
+					.GET()
+					.build();
 			try {
-				HttpRequest request = HttpRequest.newBuilder()
-						.uri(uri)
-						.timeout(API_TIMEOUT)
-						.GET()
-						.build();
 				HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-				if (response.statusCode() >= 200 && response.statusCode() < 300) {
+				int status = response.statusCode();
+				if (status >= 200 && status < 300) {
 					return response.body();
 				}
-				throw new IllegalStateException("외부 주식 API가 HTTP " + response.statusCode() + " 응답을 반환했습니다.");
-			} catch (Exception e) {
+				last = new IllegalStateException("외부 주식 API가 HTTP " + status + " 응답을 반환했습니다.");
+				if (status >= 400 && status < 500 && status != 429) throw last;
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw e;
+			} catch (java.io.IOException e) {
 				last = e;
-				log.warn("[API] 요청 실패 (시도 {}/{}): {}", attempt, MAX_RETRY, e.getClass().getSimpleName());
-				if (attempt < MAX_RETRY) Thread.sleep(RETRY_DELAY * attempt);
 			}
+			log.warn("[API] 요청 실패 (시도 {}/{}): {}", attempt, MAX_RETRY, last.getClass().getSimpleName()); // 메시지에 serviceKey 가 든 URL 이 섞일 수 있어 클래스 이름만
+			if (attempt < MAX_RETRY) Thread.sleep(RETRY_DELAY * attempt);
 		}
 		throw last;
 	}
@@ -288,7 +304,12 @@ public class StockService {
 					.queryParam("resultType", "json")
 					.build(true).toUri();
 
-			JsonNode body = mapper.readTree(sendWithRetry(uri)).path("response").path("body");
+			JsonNode response = mapper.readTree(sendWithRetry(uri)).path("response");
+			// HTTP 200 이어도 header.resultCode 가 "00" 이 아니면 오류다(빈 items 를 휴장일로 오해하지 않게).
+			String resultCode = response.path("header").path("resultCode").asText("");
+			if (!resultCode.isEmpty() && !"00".equals(resultCode))
+				throw new IllegalStateException("외부 주식 API 오류 resultCode=" + resultCode + " " + response.path("header").path("resultMsg").asText(""));
+			JsonNode body = response.path("body");
 			JsonNode items = body.path("items").path("item");
 
 			if (!items.isArray() || items.size() == 0) break;

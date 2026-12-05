@@ -59,8 +59,9 @@ public class StockScheduler {
 		log.info("[스케줄러] 기동 백필 완료");
 	}
 
+	// 공공데이터는 T-1 기준이라 오늘 데이터는 아직 없다. 어제부터 센다(오늘을 세면 실제로는 4영업일만 채웠다).
 	private void backfillRecentBusinessDays(LocalDate from) {
-		LocalDate cursor = from;
+		LocalDate cursor = from.minusDays(1);
 		int collected = 0;
 		while (collected < BACKFILL_DAYS) {
 			if (cursor.getDayOfWeek() != DayOfWeek.SATURDAY && cursor.getDayOfWeek() != DayOfWeek.SUNDAY) {

@@ -15,8 +15,8 @@ public interface AdminDao {
     List<AdminUserDto> selectAllUsers();
     Map<String, Object> selectStats();
     List<Map<String, Object>> selectTopWatchlist();
-    void unlockAccount(int userId);
-    void updateUserRole(int userId);
+    int unlockAccount(int userId);
+    int updateUserRole(int userId);
 
     int countActiveAdmins();
 }
