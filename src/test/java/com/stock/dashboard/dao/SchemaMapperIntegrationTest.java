@@ -19,6 +19,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
 
 import com.stock.dashboard.dto.ChatMessageDto;
+import com.stock.dashboard.dto.InquiryDto;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.PriceAlertDto;
 import com.stock.dashboard.dto.RefreshTokenDto;
@@ -39,6 +40,7 @@ class SchemaMapperIntegrationTest {
     @Autowired private ChatDao chatDao;
     @Autowired private AdminDao adminDao;
     @Autowired private RefreshTokenDao refreshTokenDao;
+    @Autowired private InquiryDao inquiryDao;
     @Autowired private SqlSession sqlSession;
 
     private JdbcTemplate jdbc() {
@@ -101,6 +103,39 @@ class SchemaMapperIntegrationTest {
         Map<String, Object> row = adminDao.selectAllAlerts().stream()
                 .filter(r -> ticker.equals(r.get("ticker"))).findFirst().orElseThrow();
         assertThat(row).containsKeys("alertId", "userId", "email", "stockName", "targetPrice", "alertType", "isTriggered", "createdAt");
+    }
+
+    @Test
+    @DisplayName("가격 알림: triggerAlert 는 아직 안 울린 알림만 바꾼다(두 번째는 0행 → 중복 발송 없음)")
+    void triggerAlert_onlyOnce() {
+        int userId = newUser("t");
+        int itemId = newItem("R" + System.nanoTime() % 100000, "울림전자");
+        PriceAlertDto dto = new PriceAlertDto();
+        dto.setUserId(userId);
+        dto.setItemId(itemId);
+        dto.setTargetPrice(5000);
+        dto.setAlertType("ABOVE");
+        alertDao.insertAlert(dto);
+        int alertId = alertDao.selectByUserId(userId).get(0).getAlertId();
+
+        assertThat(alertDao.triggerAlert(alertId)).isEqualTo(1);
+        assertThat(alertDao.triggerAlert(alertId)).isZero();
+    }
+
+    @Test
+    @DisplayName("문의 답변 메일: 탈퇴한 회원의 이메일은 돌려주지 않는다")
+    void inquiryWithEmail_excludesDeletedUser() {
+        int userId = newUser("q");
+        InquiryDto q = new InquiryDto();
+        q.setUserId(userId);
+        q.setTitle("문의");
+        q.setContent("내용");
+        inquiryDao.insertInquiry(q);
+        assertThat(inquiryDao.selectWithEmail(q.getInquiryId())).isNotNull();
+
+        userDao.softDeleteUser(userId, "test");
+
+        assertThat(inquiryDao.selectWithEmail(q.getInquiryId())).isNull();
     }
 
     @Test

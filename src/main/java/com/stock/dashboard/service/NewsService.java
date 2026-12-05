@@ -123,9 +123,9 @@ public class NewsService {
     }
 
     private String cleanHtml(String text) {
+        // 태그(<b> 강조)를 지운 뒤 엔티티를 푼다. &amp; 를 맨 마지막에 풀어야 "&amp;lt;" 가 "<" 로 두 번 풀리지 않는다.
         return text.replaceAll("<[^>]*>", "")
-                   .replaceAll("&quot;", "\"").replaceAll("&amp;", "&")
-                   .replaceAll("&lt;",   "<").replaceAll("&gt;",   ">")
-                   .replaceAll("&apos;", "'");
+                   .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">")
+                   .replace("&apos;", "'").replace("&amp;", "&");
     }
 }

@@ -81,4 +81,20 @@ class NewsServiceTest {
         assertThatThrownBy(() -> service.getStockNews("가".repeat(NewsService.MAX_QUERY_LENGTH + 1), 5, "1.1.1.1"))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("뉴스 제목의 <b> 태그는 지우고 엔티티는 한 번만 푼다(&amp;lt; 가 < 로 두 번 풀리지 않음)")
+    void cleanHtml_decodesOnce() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        NewsService service = new NewsService(httpClient);
+        ReflectionTestUtils.setField(service, "newsUrl", "https://example.test/news");
+        ReflectionTestUtils.setField(service, "clientId", "id");
+        ReflectionTestUtils.setField(service, "clientSecret", "secret");
+        HttpResponse<String> ok = response(200,
+                "{\"items\":[{\"title\":\"<b>삼성</b> &amp;lt;b&amp;gt; &quot;A&amp;B&quot;\",\"link\":\"l\",\"description\":\"d\",\"pubDate\":\"p\"}]}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(ok);
+
+        assertThat(service.getStockNews("삼성", 5, "1.1.1.1").get(0).getTitle()).isEqualTo("삼성 &lt;b&gt; \"A&B\"");
+    }
 }

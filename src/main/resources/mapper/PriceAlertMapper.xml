@@ -36,7 +36,7 @@
     <update id="triggerAlert">
         UPDATE PRICE_ALERT
         SET IS_TRIGGERED = 'Y', TRIGGERED_AT = NOW()
-        WHERE ALERT_ID = #{alertId}
+        WHERE ALERT_ID = #{alertId} AND IS_TRIGGERED = 'N'
     </update>
 
     <delete id="deleteAlert">

@@ -1,6 +1,7 @@
 package com.stock.dashboard.service;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -21,6 +22,9 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class PortfolioService {
+
+    // 서버 JVM 시간대(UTC 등)와 상관없이 한국 날짜로 "오늘"을 판단한다.
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final PortfolioDao portfolioDao;
     private final StockDao     stockDao;
@@ -63,7 +67,7 @@ public class PortfolioService {
     private static boolean isPastOrToday(String yyyymmdd) {
         if (yyyymmdd == null) return false;
         try {
-            return !LocalDate.parse(yyyymmdd, DateTimeFormatter.BASIC_ISO_DATE).isAfter(LocalDate.now());
+            return !LocalDate.parse(yyyymmdd, DateTimeFormatter.BASIC_ISO_DATE).isAfter(LocalDate.now(SEOUL));
         } catch (DateTimeParseException e) {
             return false;
         }

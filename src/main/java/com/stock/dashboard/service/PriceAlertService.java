@@ -83,8 +83,8 @@ public class PriceAlertService {
                         ("ABOVE".equals(alert.getAlertType()) && currentPrice >= alert.getTargetPrice()) ||
                         ("BELOW".equals(alert.getAlertType()) && currentPrice <= alert.getTargetPrice());
 
-                    if (triggered) {
-                        alertDao.triggerAlert(alert.getAlertId());
+                    // 그사이 지워졌거나 이미 울린 알림(행이 안 바뀜)은 보내지 않는다.
+                    if (triggered && alertDao.triggerAlert(alert.getAlertId()) == 1) {
                         sendAlert(alert.getUserEmail(), Map.of(
                             "type",         "PRICE_ALERT",
                             "ticker",       alert.getTicker(),

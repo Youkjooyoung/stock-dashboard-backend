@@ -31,6 +31,7 @@ import com.stock.dashboard.dao.UserSocialDao;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.PriceAlertDto;
 import com.stock.dashboard.dto.StockItemDto;
+import com.stock.dashboard.dto.StockPriceDto;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.validation.InputValidator;
 
@@ -97,6 +98,15 @@ class AbuseAndValidationTest {
         }
 
         @Test
+        @DisplayName("소셜 대체 이메일 회원에게는 인증 메일을 다시 보내지 않는다")
+        void resendVerify_rejectsPlaceholderEmail() throws Exception {
+            UserDto kakao = user(4, "kakao_123@kakao.com", "USER");
+            kakao.setEmailVerified("N");
+            when(userDao.findById(4)).thenReturn(kakao);
+            assertThatThrownBy(() -> adminService.resendVerifyEmail(4)).hasMessageContaining("소셜 가입 회원");
+        }
+
+        @Test
         @DisplayName("권한을 바꾸면 그 회원의 리프레시 토큰을 지운다")
         void revokesTokens() {
             when(userDao.findById(3)).thenReturn(user(3, "u@test.com", "USER"));
@@ -124,6 +134,29 @@ class AbuseAndValidationTest {
             dto.setStockName("<b>가짜 이름</b>");
             dto.setItemId(999);
             return dto;
+        }
+
+        @Test
+        @DisplayName("목표가에 닿아도 이미 울렸거나 그사이 지워진 알림(UPDATE 0행)은 보내지 않는다")
+        void checkAlerts_sendsOnlyWhenRowChanged() {
+            SimpMessagingTemplate messaging = mock(SimpMessagingTemplate.class);
+            PriceAlertService alertService = new PriceAlertService(alertDao, messaging, stockDao, userDao,
+                    new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
+            PriceAlertDto gone = alert("ABOVE", "005930", 1000);
+            gone.setAlertId(1); gone.setUserEmail("a@test.com");
+            PriceAlertDto live = alert("ABOVE", "005930", 1000);
+            live.setAlertId(2); live.setUserEmail("b@test.com");
+            StockPriceDto price = new StockPriceDto();
+            price.setClpr(2000);
+            when(alertDao.selectActiveAlerts()).thenReturn(List.of(gone, live));
+            when(stockDao.selectPriceByTicker("005930")).thenReturn(List.of(price));
+            when(alertDao.triggerAlert(1)).thenReturn(0);
+            when(alertDao.triggerAlert(2)).thenReturn(1);
+
+            alertService.checkAlerts();
+
+            verify(messaging, never()).convertAndSendToUser(org.mockito.ArgumentMatchers.eq("a@test.com"), any(), any());
+            verify(messaging).convertAndSendToUser(org.mockito.ArgumentMatchers.eq("b@test.com"), any(), any());
         }
 
         @Test
@@ -202,7 +235,7 @@ class AbuseAndValidationTest {
         void rejectsBadValues() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             stubSamsung();
-            String tomorrow = LocalDate.now().plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+            String tomorrow = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(-1, 1000, "20240101"))).hasMessageContaining("보유수량");
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 3_000_000_000L, "20240101"))).hasMessageContaining("매수가");
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, tomorrow))).hasMessageContaining("매수일");
@@ -221,6 +254,27 @@ class AbuseAndValidationTest {
             verify(portfolioDao).insertPortfolio(saved.capture());
             assertThat(saved.getValue().getItemId()).isEqualTo(7);
             assertThat(saved.getValue().getUserId()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("매수일은 서버 시간대가 아니라 한국 날짜로 판단한다(오늘은 허용, 내일은 거부)")
+        void buyDate_usesSeoulDate() {
+            when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
+            when(portfolioDao.selectByUserId(1)).thenReturn(List.of());
+            stubSamsung();
+            java.util.TimeZone original = java.util.TimeZone.getDefault();
+            try {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Etc/GMT+12")); // 한국보다 21시간 늦다
+                String todayInSeoul = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE);
+                service.addPortfolio("me@test.com", item(1, 1000, todayInSeoul));
+                // 반대로 한국보다 빠른 시간대에서도 한국 기준 내일은 거부한다(두 검사를 합치면 어느 시각에 돌려도 시스템 시간대 버그를 잡는다).
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Pacific/Kiritimati")); // 한국보다 5시간 빠르다
+                String tomorrowInSeoul = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+                assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, tomorrowInSeoul))).hasMessageContaining("매수일");
+            } finally {
+                java.util.TimeZone.setDefault(original);
+            }
+            verify(portfolioDao).insertPortfolio(any());
         }
 
         @Test
