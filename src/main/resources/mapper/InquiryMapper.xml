@@ -36,7 +36,7 @@
     <select id="selectWithEmail" resultType="com.stock.dashboard.dto.InquiryDto">
         SELECT Q.INQUIRY_ID, Q.TITLE, U.EMAIL AS USER_EMAIL
         FROM INQUIRY Q
-        JOIN USERS U ON U.USER_ID = Q.USER_ID
+        JOIN USERS U ON U.USER_ID = Q.USER_ID AND U.DELETED_AT IS NULL
         WHERE Q.INQUIRY_ID = #{param1}
     </select>
 

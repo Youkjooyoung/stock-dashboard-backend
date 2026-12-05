@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 public class AiAnalysisService {
 
     // 답변 생성은 수십 초 걸릴 수 있다. 프론트의 요청 제한 시간(60초)과 맞춘다.
+    // SDK 재시도는 끈다(maxRetries 0): timeout 은 시도마다 걸려, 재시도하면 한 요청에 최대 3번 과금되고 프론트는 이미 끊은 뒤였다.
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
     private static final long MAX_TOKENS = 16000L;
     // 안전 분류기가 거절하면 서버가 다른 모델로 한 번 더 답하게 한다(fallbacks: default).
@@ -46,7 +47,7 @@ public class AiAnalysisService {
             @Value("${anthropic.model:claude-opus-5-5}") String model) {
         this.model = model;
         this.client = StringUtils.hasText(apiKey)
-                ? AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(REQUEST_TIMEOUT).maxRetries(2).build()
+                ? AnthropicOkHttpClient.builder().apiKey(apiKey).timeout(REQUEST_TIMEOUT).maxRetries(0).build()
                 : null;
     }
 

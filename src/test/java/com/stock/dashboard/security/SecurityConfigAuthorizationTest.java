@@ -43,6 +43,21 @@ class SecurityConfigAuthorizationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("컨트롤러 전에 난 오류(413·405·415)의 /error 디스패치는 403 으로 바뀌지 않는다")
+    void errorDispatchIsNotForbidden() throws Exception {
+        mockMvc.perform(get("/api/stock/prices").with(request -> {
+                    request.setDispatcherType(jakarta.servlet.DispatcherType.ERROR);
+                    return request;
+                }))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/stock/collect").with(request -> {
+                    request.setDispatcherType(jakarta.servlet.DispatcherType.ERROR);
+                    return request;
+                }))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void anonymousUserCannotReadOperationalMetrics() throws Exception {
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isForbidden());
