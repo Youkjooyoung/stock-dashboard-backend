@@ -100,21 +100,24 @@ public class AuthService {
         // 계정 자체를 5번에 잠그면 남이 내 이메일로 일부러 틀려 내 계정을 계속 잠글 수 있었다.
         // 여러 IP 로 나눈 대입 공격은 계정 누적 실패(20번, UserMapper.updateLoginFail)로 막는다.
         String throttleKey = String.valueOf(req.getEmail()).toLowerCase() + "|" + clientIp;
-        if (loginFailLimiter.count(throttleKey) >= MAX_LOGIN_FAILURES)
-            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
 
+        // 없는 이메일은 제한기 키를 만들지 않는다(아무 문자열로 메모리가 늘지 않게).
         UserDto user = userDao.findByEmail(req.getEmail());
         if (user == null)
             throw new BusinessException("이메일 또는 비밀번호가 틀렸습니다.");
         ensureNotLocked(user);
 
+        // 비밀번호 비교 전에 시도를 먼저 기록한다. 확인과 기록 사이가 벌어지면 동시 요청이 모두 한도 검사를 통과했다.
+        if (!loginFailLimiter.tryAcquire(throttleKey))
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
+
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
-            loginFailLimiter.tryAcquire(throttleKey);
             userDao.updateLoginFail(req.getEmail());
             int remaining = MAX_LOGIN_FAILURES - loginFailLimiter.count(throttleKey);
             if (remaining <= 0) throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
             throw new BusinessException("비밀번호가 틀렸습니다. 남은 시도: " + remaining + "회");
         }
+        loginFailLimiter.release(throttleKey);
         // 비밀번호가 맞은 뒤에만 알려 준다(비밀번호를 몰라도 가입 여부를 알 수 있던 문제).
         if (!"Y".equals(user.getEmailVerified()))
             throw new BusinessException("이메일 인증이 필요합니다.");

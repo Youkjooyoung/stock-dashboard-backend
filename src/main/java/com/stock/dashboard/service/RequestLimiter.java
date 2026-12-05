@@ -57,4 +57,13 @@ public class RequestLimiter {
             return true;
         }
     }
+
+    /** 방금 tryAcquire 로 남긴 기록 하나를 되돌린다(예: 로그인 성공은 실패 횟수에 넣지 않는다). */
+    public void release(String key) {
+        Deque<Instant> calls = usage.get(key);
+        if (calls == null) return;
+        synchronized (calls) {
+            calls.pollLast();
+        }
+    }
 }

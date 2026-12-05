@@ -49,6 +49,8 @@ public interface UserDao {
 
 	UserDto findByEmailIncludeDeleted(String email);
 
+	UserDto findByIdIncludeDeleted(long userId);
+
 	void softDeleteUser(@Param("userId") int userId, @Param("deleteReason") String deleteReason);
 
 	void restoreUser(int userId);
