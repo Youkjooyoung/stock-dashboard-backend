@@ -20,7 +20,7 @@
 
     <update id="updateNotice" parameterType="com.stock.dashboard.dto.NoticeDto">
         UPDATE NOTICE
-        SET TITLE = #{title}, CONTENT = #{content}, PINNED = #{pinned}, UPDATED_AT = NOW()
+        SET TITLE = #{title}, CONTENT = #{content}, PINNED = COALESCE(#{pinned,jdbcType=CHAR}, PINNED), UPDATED_AT = NOW()
         WHERE NOTICE_ID = #{noticeId} AND DELETED_AT IS NULL
     </update>
 

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stock.dashboard.dto.CollectGapDto;
 import com.stock.dashboard.dto.InquiryDto;
 import com.stock.dashboard.dto.NoticeDto;
 import com.stock.dashboard.service.CollectMonitorService;
@@ -44,7 +45,9 @@ public class AdminContentController {
 
     @PutMapping("/notices/{noticeId}")
     public ResponseEntity<Map<String, String>> updateNotice(@PathVariable long noticeId, @RequestBody Map<String, Object> body) {
-        noticeService.update(noticeId, str(body, "title"), str(body, "content"), Boolean.TRUE.equals(body.get("pinned")));
+        // pinned 를 보내지 않으면 지금 값을 유지한다(제목·본문만 고치다 고정이 풀리던 문제).
+        Boolean pinned = body.get("pinned") instanceof Boolean b ? b : null;
+        noticeService.update(noticeId, str(body, "title"), str(body, "content"), pinned);
         return ResponseEntity.ok(Map.of("message", "공지사항을 수정했습니다."));
     }
 
@@ -66,7 +69,7 @@ public class AdminContentController {
     }
 
     @GetMapping("/collect/gaps")
-    public ResponseEntity<List<Map<String, Object>>> collectGaps(@RequestParam(defaultValue = "30") int days) {
+    public ResponseEntity<List<CollectGapDto>> collectGaps(@RequestParam(defaultValue = "30") int days) {
         return ResponseEntity.ok(collectMonitorService.gaps(days));
     }
 

@@ -21,8 +21,10 @@ import com.stock.dashboard.dto.UserSocialDto;
 import com.stock.dashboard.exception.BusinessException;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** 로그인한 사용자의 프로필·닉네임·관심종목·소셜 연동 목록. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -123,7 +125,12 @@ public class UserService {
         // 새 이미지를 먼저 올리고 DB 를 바꾼 뒤 예전 이미지를 지운다(올리기가 실패해도 예전 이미지가 남도록).
         String newImageUrl = s3Service.upload(file, "profiles", type.ext(), type.contentType());
         userDao.updateProfileImageUrl(userId, newImageUrl);
-        s3Service.delete(currentImageUrl);
+        // 새 사진은 이미 저장됐다. 예전 사진 삭제가 실패해도 500 으로 돌려주지 않는다(재시도하면 고아 파일만 늘었다).
+        try {
+            s3Service.delete(currentImageUrl);
+        } catch (Exception e) {
+            log.warn("[프로필] 예전 사진 삭제 실패 userId={}: {}", userId, e.getMessage());
+        }
         return newImageUrl;
     }
 

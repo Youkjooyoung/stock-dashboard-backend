@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import com.stock.dashboard.dto.AiUsageDto;
 import com.stock.dashboard.exception.BusinessException;
 
 /**
@@ -30,8 +31,8 @@ public class AiUsageLimiter {
     }
 
     /** 최근 1시간 사용 횟수와 한도(계정 설정의 AI 사용 화면용) */
-    public java.util.Map<String, Integer> usage(String userKey) {
-        return java.util.Map.of("used", limiter.count(userKey), "limit", limiter.max(), "windowMinutes", 60);
+    public AiUsageDto usage(String userKey) {
+        return new AiUsageDto(limiter.count(userKey), limiter.max(), 60);
     }
 
     public void acquire(String userKey) {

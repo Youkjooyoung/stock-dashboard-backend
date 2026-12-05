@@ -65,9 +65,12 @@ public class ChatController {
             Principal principal) {
         if (principal == null || !ticker.matches(TICKER_PATTERN)) return;
 
-        String content = payload.getOrDefault("content", "").trim();
+        // {"content": null} 이면 getOrDefault 도 null 을 돌려줘 NPE 가 났다.
+        String content = java.util.Objects.toString(payload.get("content"), "").trim();
         if (content.isEmpty()) return;
-        if (content.length() > MAX_CONTENT_LENGTH) content = content.substring(0, MAX_CONTENT_LENGTH);
+        // 글자(코드 포인트) 기준으로 자른다. char 기준으로 자르면 이모지가 반으로 잘려 깨진 문자가 저장됐다.
+        if (content.codePointCount(0, content.length()) > MAX_CONTENT_LENGTH)
+            content = content.substring(0, content.offsetByCodePoints(0, MAX_CONTENT_LENGTH));
 
         UserDto user = userDao.findByEmail(principal.getName());
         if (user == null) return;

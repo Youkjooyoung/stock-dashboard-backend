@@ -63,7 +63,7 @@ public interface UserDao {
 	List<UserDto> selectPurgeTargets(@Param("days") int days);
 
 	/** 소유 데이터는 FK CASCADE, 채팅·인증 이력은 SET NULL 로 함께 정리된다. */
-	void hardDeleteUser(int userId);
+	int hardDeleteUser(int userId);
 
 	String findInvestStyle(String email);
 

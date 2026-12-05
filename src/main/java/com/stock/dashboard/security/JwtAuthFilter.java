@@ -12,6 +12,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.UserDto;
 
+import io.jsonwebtoken.Claims;
+
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,9 +36,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7);
-            if (jwtUtil.validateAccessToken(token)) {
-                String email = jwtUtil.getEmailFromAccess(token);
-                String role  = jwtUtil.getRoleFromAccess(token);
+            Claims claims = jwtUtil.parseAccess(token);
+            if (claims != null) {
+                String email = claims.getSubject();
+                String role  = claims.get("role", String.class);
                 // 관리자 토큰은 DB 의 현재 권한을 따른다. 권한 회수·탈퇴 뒤에도 남은 토큰(최대 1시간)으로 관리자 API 를 쓰던 문제.
                 // 일반 사용자 요청은 DB 를 보지 않는다(요청마다 조회하는 비용 대신 토큰 만료에 맡긴다).
                 if ("ADMIN".equals(role)) {

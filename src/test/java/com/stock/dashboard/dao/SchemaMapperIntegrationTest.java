@@ -20,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.stock.dashboard.dto.ChatMessageDto;
 import com.stock.dashboard.dto.InquiryDto;
+import com.stock.dashboard.dto.NoticeDto;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.PriceAlertDto;
 import com.stock.dashboard.dto.RefreshTokenDto;
@@ -41,6 +42,7 @@ class SchemaMapperIntegrationTest {
     @Autowired private AdminDao adminDao;
     @Autowired private RefreshTokenDao refreshTokenDao;
     @Autowired private InquiryDao inquiryDao;
+    @Autowired private NoticeDao noticeDao;
     @Autowired private SqlSession sqlSession;
 
     private JdbcTemplate jdbc() {
@@ -167,6 +169,38 @@ class SchemaMapperIntegrationTest {
         Map<String, Object> row = adminDao.selectAllChats().stream()
                 .filter(r -> ticker.equals(r.get("ticker"))).findFirst().orElseThrow();
         assertThat(row).containsKeys("msgId", "userEmail", "content", "createdAt");
+    }
+
+    @Test
+    @DisplayName("관리자: 탈퇴 회원은 잠금 해제·권한 변경이 0행이고, 통계에서 빠진다")
+    void adminActions_skipDeletedUsers() {
+        int userId = newUser("d");
+        jdbc().update("UPDATE USERS SET ACCOUNT_LOCKED = 'Y' WHERE USER_ID = ?", userId);
+        Number lockedBefore = (Number) adminDao.selectStats().get("lockedUsers");
+
+        userDao.softDeleteUser(userId, "test");
+        sqlSession.clearCache();
+
+        assertThat(adminDao.unlockAccount(userId)).isZero();
+        assertThat(adminDao.updateUserRole(userId)).isZero();
+        assertThat(((Number) adminDao.selectStats().get("lockedUsers")).longValue()).isEqualTo(lockedBefore.longValue() - 1);
+    }
+
+    @Test
+    @DisplayName("공지 수정: pinned 를 보내지 않으면(null) 고정 여부를 유지한다")
+    void noticeUpdate_keepsPinnedWhenNull() {
+        NoticeDto dto = new NoticeDto();
+        dto.setTitle("제목");
+        dto.setContent("내용");
+        dto.setPinned("Y");
+        dto.setSource("ADMIN");
+        noticeDao.insertNotice(dto);
+
+        dto.setTitle("고친 제목");
+        dto.setPinned(null);
+        assertThat(noticeDao.updateNotice(dto)).isEqualTo(1);
+
+        assertThat(jdbc().queryForObject("SELECT PINNED FROM NOTICE WHERE NOTICE_ID = ?", String.class, dto.getNoticeId())).isEqualTo("Y");
     }
 
     @Test

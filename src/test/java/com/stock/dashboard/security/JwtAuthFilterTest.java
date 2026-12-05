@@ -23,6 +23,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.UserDto;
 
+import io.jsonwebtoken.Jwts;
+
 @ExtendWith(MockitoExtension.class)
 @DisplayName("[보안] JwtAuthFilter: 관리자 토큰은 DB 의 현재 권한을 따른다")
 class JwtAuthFilterTest {
@@ -37,9 +39,7 @@ class JwtAuthFilterTest {
     }
 
     private Authentication run(String role) throws Exception {
-        when(jwtUtil.validateAccessToken("t")).thenReturn(true);
-        when(jwtUtil.getEmailFromAccess("t")).thenReturn("me@test.com");
-        when(jwtUtil.getRoleFromAccess("t")).thenReturn(role);
+        when(jwtUtil.parseAccess("t")).thenReturn(Jwts.claims().subject("me@test.com").add("role", role).build());
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("Authorization", "Bearer t");
         filter.doFilter(req, new MockHttpServletResponse(), new MockFilterChain());

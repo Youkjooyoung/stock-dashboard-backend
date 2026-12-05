@@ -64,12 +64,16 @@ public class JwtUtil {
 				.compact();
 	}
 
-	public String getEmailFromAccess(String token) {
-		return parse(token, accessKey, TYPE_ACCESS).getSubject();
-	}
-
-	public Date getAccessExpiration(String token) {
-		return parse(token, accessKey, TYPE_ACCESS).getExpiration();
+	/**
+	 * 액세스 토큰을 한 번만 검사·해석한다. 서명·만료·용도(typ)가 맞지 않으면 null.
+	 * 검사와 값 꺼내기를 따로 하면 그 사이에 만료돼 예외가 필터 밖으로 나갔다.
+	 */
+	public Claims parseAccess(String token) {
+		try {
+			return parse(token, accessKey, TYPE_ACCESS);
+		} catch (JwtException | IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	public String getEmailFromRefresh(String token) {
@@ -80,20 +84,8 @@ public class JwtUtil {
 		return parse(token, accessKey, TYPE_VERIFY).getSubject();
 	}
 
-	public String getRoleFromAccess(String token) {
-		try {
-			return parse(token, accessKey, TYPE_ACCESS).get("role", String.class);
-		} catch (JwtException | IllegalArgumentException e) {
-			return null;
-		}
-	}
-
 	public Date getRefreshExpiredAt() {
 		return new Date(System.currentTimeMillis() + REFRESH_EXPIRATION);
-	}
-
-	public boolean validateAccessToken(String token) {
-		return isValid(token, accessKey, TYPE_ACCESS);
 	}
 
 	public boolean validateRefreshToken(String token) {

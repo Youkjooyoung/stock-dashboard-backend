@@ -14,13 +14,13 @@
     <update id="unlockAccount" parameterType="int">
         UPDATE USERS
         SET ACCOUNT_LOCKED = 'N', LOGIN_FAIL_CNT = 0, LOCKED_UNTIL = NULL
-        WHERE USER_ID = #{userId}
+        WHERE USER_ID = #{userId} AND DELETED_AT IS NULL
     </update>
 
     <update id="updateUserRole" parameterType="int">
         UPDATE USERS
         SET ROLE = CASE WHEN ROLE = 'ADMIN' THEN 'USER' ELSE 'ADMIN' END
-        WHERE USER_ID = #{userId}
+        WHERE USER_ID = #{userId} AND DELETED_AT IS NULL
     </update>
 
     <!-- FOR UPDATE: 권한 변경 트랜잭션 안에서만 쓴다. 두 관리자가 동시에 서로를 해제해 관리자가 0명이 되는 것을 막는다. -->
@@ -33,8 +33,9 @@
             COUNT(*) AS totalUsers,
             SUM(CASE WHEN DATE(CREATED_AT) = CURDATE() THEN 1 ELSE 0 END) AS todaySignups,
             SUM(CASE WHEN EMAIL_VERIFIED = 'Y' THEN 1 ELSE 0 END) AS verifiedUsers,
-            SUM(CASE WHEN ACCOUNT_LOCKED = 'Y' THEN 1 ELSE 0 END) AS lockedUsers
+            SUM(CASE WHEN ACCOUNT_LOCKED = 'Y' AND (LOCKED_UNTIL IS NULL OR LOCKED_UNTIL > NOW()) THEN 1 ELSE 0 END) AS lockedUsers
         FROM USERS
+        WHERE DELETED_AT IS NULL
     </select>
 
     <!-- 아래 Map 조회는 컬럼 이름이 그대로 JSON 키가 되므로 모두 camelCase 별칭을 붙인다(관리자 화면이 이 이름으로 읽는다). -->

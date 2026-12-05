@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stock.dashboard.dto.AiUsageDto;
 import com.stock.dashboard.exception.BusinessException;
 import com.stock.dashboard.service.AiAnalysisService;
 import com.stock.dashboard.service.AiUsageLimiter;
@@ -48,7 +49,7 @@ public class AiAnalysisController {
 
     /** 최근 1시간 AI 분석 사용 횟수와 한도 */
     @GetMapping("/usage")
-    public ResponseEntity<Map<String, Integer>> usage(@AuthenticationPrincipal String email) {
+    public ResponseEntity<AiUsageDto> usage(@AuthenticationPrincipal String email) {
         return ResponseEntity.ok(aiUsageLimiter.usage(email));
     }
 }

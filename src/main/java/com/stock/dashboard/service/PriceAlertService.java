@@ -68,15 +68,15 @@ public class PriceAlertService {
             List<PriceAlertDto> alerts = alertDao.selectActiveAlerts();
             if (alerts.isEmpty()) return;
 
-            // 같은 종목의 최신 종가는 한 번만 읽는다(종목마다 전체 이력을 읽으므로).
-            Map<String, Long> latestPrice = new HashMap<>();
+            // 알림이 걸린 종목들의 최신 거래일 종가를 한 번의 쿼리로 읽는다(예전에는 종목마다 전체 이력을 매분 읽었다).
+            List<Integer> itemIds = alerts.stream().map(PriceAlertDto::getItemId).distinct().toList();
+            Map<Integer, Long> latestPrice = new HashMap<>();
+            for (StockPriceDto p : stockDao.selectLatestPricesByItemIds(itemIds)) {
+                latestPrice.put(p.getItemId(), p.getClpr());
+            }
             for (PriceAlertDto alert : alerts) {
                 try {
-                    Long currentPrice = latestPrice.computeIfAbsent(alert.getTicker(), t -> {
-                        // 날짜 내림차순이라 첫 행이 가장 최근 종가다.
-                        List<StockPriceDto> prices = stockDao.selectPriceByTicker(t);
-                        return prices.isEmpty() ? null : prices.get(0).getClpr();
-                    });
+                    Long currentPrice = latestPrice.get(alert.getItemId());
                     if (currentPrice == null) continue;
 
                     boolean triggered =

@@ -110,6 +110,7 @@ class AbuseAndValidationTest {
         @DisplayName("권한을 바꾸면 그 회원의 리프레시 토큰을 지운다")
         void revokesTokens() {
             when(userDao.findById(3)).thenReturn(user(3, "u@test.com", "USER"));
+            when(adminDao.updateUserRole(3)).thenReturn(1);
             adminService.updateUserRole("admin@test.com", 3);
             verify(adminDao).updateUserRole(3);
             verify(refreshTokenDao).deleteByUserId(3);
@@ -143,13 +144,14 @@ class AbuseAndValidationTest {
             PriceAlertService alertService = new PriceAlertService(alertDao, messaging, stockDao, userDao,
                     new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
             PriceAlertDto gone = alert("ABOVE", "005930", 1000);
-            gone.setAlertId(1); gone.setUserEmail("a@test.com");
+            gone.setAlertId(1); gone.setUserEmail("a@test.com"); gone.setItemId(7);
             PriceAlertDto live = alert("ABOVE", "005930", 1000);
-            live.setAlertId(2); live.setUserEmail("b@test.com");
+            live.setAlertId(2); live.setUserEmail("b@test.com"); live.setItemId(7);
             StockPriceDto price = new StockPriceDto();
-            price.setClpr(2000);
+            price.setClpr(2000); price.setItemId(7);
             when(alertDao.selectActiveAlerts()).thenReturn(List.of(gone, live));
-            when(stockDao.selectPriceByTicker("005930")).thenReturn(List.of(price));
+            // 같은 종목 알림이 둘이어도 최신 종가는 한 번의 쿼리로 읽고, 종목별 전체 이력은 읽지 않는다.
+            when(stockDao.selectLatestPricesByItemIds(List.of(7))).thenReturn(List.of(price));
             when(alertDao.triggerAlert(1)).thenReturn(0);
             when(alertDao.triggerAlert(2)).thenReturn(1);
 
@@ -157,6 +159,7 @@ class AbuseAndValidationTest {
 
             verify(messaging, never()).convertAndSendToUser(org.mockito.ArgumentMatchers.eq("a@test.com"), any(), any());
             verify(messaging).convertAndSendToUser(org.mockito.ArgumentMatchers.eq("b@test.com"), any(), any());
+            verify(stockDao, never()).selectPriceByTicker(org.mockito.ArgumentMatchers.anyString());
         }
 
         @Test

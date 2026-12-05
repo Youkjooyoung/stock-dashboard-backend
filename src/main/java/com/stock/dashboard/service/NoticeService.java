@@ -47,8 +47,10 @@ public class NoticeService {
         return dto;
     }
 
-    public void update(long noticeId, String title, String content, boolean pinned) {
-        NoticeDto dto = build(title, content, pinned);
+    /** pinned 가 null 이면 고정 여부는 바꾸지 않는다. */
+    public void update(long noticeId, String title, String content, Boolean pinned) {
+        NoticeDto dto = build(title, content, Boolean.TRUE.equals(pinned));
+        if (pinned == null) dto.setPinned(null);
         dto.setNoticeId(noticeId);
         if (noticeDao.updateNotice(dto) == 0) throw new BusinessException(HttpStatus.NOT_FOUND, "공지사항을 찾을 수 없습니다.");
     }

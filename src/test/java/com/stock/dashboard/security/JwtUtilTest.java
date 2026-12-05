@@ -29,9 +29,9 @@ class JwtUtilTest {
     void accessToken_roundtrip() {
         String token = jwtUtil.generateAccessToken("user@test.com", "ADMIN");
 
-        assertThat(jwtUtil.validateAccessToken(token)).isTrue();
-        assertThat(jwtUtil.getEmailFromAccess(token)).isEqualTo("user@test.com");
-        assertThat(jwtUtil.getRoleFromAccess(token)).isEqualTo("ADMIN");
+        assertThat(jwtUtil.parseAccess(token)).isNotNull();
+        assertThat(jwtUtil.parseAccess(token).getSubject()).isEqualTo("user@test.com");
+        assertThat(jwtUtil.parseAccess(token).get("role", String.class)).isEqualTo("ADMIN");
     }
 
     @Test
@@ -53,11 +53,11 @@ class JwtUtilTest {
     }
 
     @Test
-    @DisplayName("refreshKey로 서명된 토큰은 validateAccessToken에서 거부된다")
+    @DisplayName("refreshKey로 서명된 토큰은 parseAccess 에서 거부된다")
     void accessValidation_rejectsRefreshToken() {
         String refreshToken = jwtUtil.generateRefreshToken("user@test.com");
 
-        assertThat(jwtUtil.validateAccessToken(refreshToken)).isFalse();
+        assertThat(jwtUtil.parseAccess(refreshToken)).isNull();
     }
 
     @Test
@@ -66,7 +66,7 @@ class JwtUtilTest {
         String token = jwtUtil.generateAccessToken("user@test.com", "USER");
         String tampered = token.substring(0, token.length() - 5) + "xxxxx";
 
-        assertThat(jwtUtil.validateAccessToken(tampered)).isFalse();
+        assertThat(jwtUtil.parseAccess(tampered)).isNull();
     }
 
     @Test
@@ -79,13 +79,13 @@ class JwtUtilTest {
                 .signWith(Keys.hmacShaKeyFor(ACCESS_SECRET.getBytes()))
                 .compact();
 
-        assertThat(jwtUtil.validateAccessToken(expired)).isFalse();
+        assertThat(jwtUtil.parseAccess(expired)).isNull();
     }
 
     @Test
-    @DisplayName("getRoleFromAccess 는 변조 토큰에 대해 null을 반환한다")
-    void getRoleFromAccess_returnsNullOnInvalid() {
-        assertThat(jwtUtil.getRoleFromAccess("not.a.jwt")).isNull();
+    @DisplayName("parseAccess 는 변조 토큰에 대해 null을 반환한다")
+    void parseAccess_returnsNullOnInvalid() {
+        assertThat(jwtUtil.parseAccess("not.a.jwt")).isNull();
     }
 
     @Test
@@ -103,7 +103,7 @@ class JwtUtilTest {
                 "different-refresh-secret-key-testing-32chars!!!!!");
         String token = other.generateAccessToken("user@test.com", "USER");
 
-        assertThat(jwtUtil.validateAccessToken(token)).isFalse();
+        assertThat(jwtUtil.parseAccess(token)).isNull();
     }
 
     @Test
@@ -119,8 +119,7 @@ class JwtUtilTest {
     void accessValidation_rejectsVerifyToken() {
         String verifyToken = jwtUtil.generateVerifyToken("user@test.com");
 
-        assertThat(jwtUtil.validateAccessToken(verifyToken)).isFalse();
-        assertThat(jwtUtil.getRoleFromAccess(verifyToken)).isNull();
+        assertThat(jwtUtil.parseAccess(verifyToken)).isNull();
     }
 
     @Test
@@ -133,6 +132,6 @@ class JwtUtilTest {
                 .signWith(Keys.hmacShaKeyFor(ACCESS_SECRET.getBytes()))
                 .compact();
 
-        assertThat(jwtUtil.validateAccessToken(legacy)).isFalse();
+        assertThat(jwtUtil.parseAccess(legacy)).isNull();
     }
 }

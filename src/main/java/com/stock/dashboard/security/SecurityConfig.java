@@ -4,6 +4,7 @@ import java.util.List;
 
 import jakarta.servlet.DispatcherType;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -25,15 +26,22 @@ public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
 
-    // WebSocketConfig 도 같은 목록을 쓴다.
-    public static final List<String> ALLOWED_ORIGINS = List.of(
-        "http://localhost:5173",
-        "http://localhost:5174",
+    // 운영 사이트. 개발용 localhost 는 app.cors.dev-origins(환경변수 APP_CORS_DEV_ORIGINS)로 그 서버에서만 더한다.
+    // 운영에 localhost 를 열어 두면 사용자 PC 의 다른 로컬 페이지가 credentials 를 실어 운영 API 를 부를 수 있었다.
+    private static final List<String> SITE_ORIGINS = List.of(
         "https://jyyouk.shop",
         "https://api.jyyouk.shop",
         "https://jyyouk.store",
         "https://api.jyyouk.store"
     );
+    @Value("${app.cors.dev-origins:}")
+    private List<String> devOrigins;
+
+    /** CORS 와 WebSocketConfig 가 함께 쓰는 허용 origin: 운영 사이트 + 설정한 개발 origin. */
+    public static List<String> allowedOrigins(List<String> devOrigins) {
+        return java.util.stream.Stream.concat(SITE_ORIGINS.stream(), devOrigins.stream().map(String::trim).filter(s -> !s.isEmpty())).toList();
+    }
+
     private static final List<String> ALLOWED_METHODS = List.of(
         "GET", "POST", "PUT", "DELETE", "OPTIONS"
     );
@@ -41,7 +49,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(ALLOWED_ORIGINS);
+        config.setAllowedOrigins(allowedOrigins(devOrigins));
         config.setAllowedMethods(ALLOWED_METHODS);
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

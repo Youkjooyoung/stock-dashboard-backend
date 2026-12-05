@@ -28,6 +28,8 @@ import com.stock.dashboard.dao.InquiryDao;
 import com.stock.dashboard.dao.NoticeDao;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
+import com.stock.dashboard.dto.AiUsageDto;
+import com.stock.dashboard.dto.CollectGapDto;
 import com.stock.dashboard.dto.InquiryDto;
 import com.stock.dashboard.dto.NoticeDto;
 import com.stock.dashboard.dto.UserDto;
@@ -154,11 +156,11 @@ class NoticeInquiryServiceTest {
     void collectGaps() {
         // 2026-12-01(화) 기준 최근 7일: 11/30(월) 11/27(금) 11/26 11/25 11/24
         Map<String, Long> counts = Map.of("20261130", 2800L, "20261127", 2830L, "20261126", 2000L, "20261124", 2836L);
-        List<Map<String, Object>> rows = CollectMonitorService.computeGaps(counts, LocalDate.of(2026, 12, 1), 7);
+        List<CollectGapDto> rows = CollectMonitorService.computeGaps(counts, LocalDate.of(2026, 12, 1), 7);
 
-        assertThat(rows).extracting(r -> r.get("basDt"))
+        assertThat(rows).extracting(CollectGapDto::basDt)
                 .containsExactly("20261130", "20261127", "20261126", "20261125", "20261124");
-        assertThat(rows).extracting(r -> r.get("missing")).containsExactly(false, false, true, true, false);
+        assertThat(rows).extracting(CollectGapDto::missing).containsExactly(false, false, true, true, false);
 
         StockDao stockDao = mock(StockDao.class);
         assertThatThrownBy(() -> new CollectMonitorService(stockDao).gaps(3)).isInstanceOf(BusinessException.class);
@@ -169,6 +171,6 @@ class NoticeInquiryServiceTest {
     void aiUsage() {
         AiUsageLimiter limiter = new AiUsageLimiter(20, Clock.systemUTC());
         limiter.acquire("me@test.com");
-        assertThat(limiter.usage("me@test.com")).containsEntry("used", 1).containsEntry("limit", 20);
+        assertThat(limiter.usage("me@test.com")).isEqualTo(new AiUsageDto(1, 20, 60));
     }
 }
