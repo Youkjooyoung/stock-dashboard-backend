@@ -71,6 +71,8 @@ public class SecurityConfig {
                     "/api/auth/login",
                     "/api/auth/signup",
                     "/api/auth/refresh",
+                    // 쿠키(SameSite=Strict)만으로 처리한다. 액세스 토큰이 만료된 뒤 로그아웃하면 403 이 나서 리프레시 토큰이 7일 남았다.
+                    "/api/auth/logout",
                     "/api/auth/check-email",
                     "/api/auth/certify",
                     "/api/auth/resend-verify",

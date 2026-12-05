@@ -12,7 +12,7 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 class CacheConfigTest {
 
 	@Test
-	@DisplayName("서버 메모리 캐시(ConcurrentMapCacheManager)에 시세 캐시 2개를 만든다")
+	@DisplayName("서버 메모리 캐시(ConcurrentMapCacheManager)에는 최신 시세 캐시 하나만 둔다(종목별 전체 이력은 캐시하지 않는다)")
 	void inMemoryCacheManager() {
 		new ApplicationContextRunner()
 				.withUserConfiguration(CacheConfig.class)
@@ -20,7 +20,7 @@ class CacheConfigTest {
 					CacheManager cacheManager = ctx.getBean(CacheManager.class);
 					assertThat(cacheManager).isInstanceOf(ConcurrentMapCacheManager.class);
 					assertThat(cacheManager.getCacheNames())
-							.containsExactlyInAnyOrder("latestPrices", "priceByTicker");
+							.containsExactly("latestPrices");
 				});
 	}
 }

@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 로그인 전(또는 로그인 직후)에 쓰는 인증 API: 가입, 로그인, 토큰 갱신, 비밀번호 찾기, 본인인증, 소셜 로그인·연동.
- * 대부분 SecurityConfig 에서 permitAll 이다. /logout, /link/**, /verify-identity 는 로그인이 필요하다.
+ * 대부분 SecurityConfig 에서 permitAll 이다. /link/**, /verify-identity 는 로그인이 필요하다.
  */
 @RestController
 @RequestMapping("/api/auth")

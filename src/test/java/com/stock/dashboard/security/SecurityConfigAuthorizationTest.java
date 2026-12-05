@@ -58,6 +58,13 @@ class SecurityConfigAuthorizationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("[보안] 액세스 토큰 없이도(만료 후) 로그아웃할 수 있다(리프레시 토큰이 남지 않게)")
+    void logoutWorksWithoutAccessToken() throws Exception {
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void anonymousUserCannotReadOperationalMetrics() throws Exception {
         mockMvc.perform(get("/actuator/prometheus"))
                 .andExpect(status().isForbidden());
@@ -110,6 +117,10 @@ class SecurityConfigAuthorizationTest {
 
         @PostMapping("/api/stock/collect")
         void collect() {
+        }
+
+        @PostMapping("/api/auth/logout")
+        void logout() {
         }
     }
 }

@@ -209,6 +209,53 @@ class AbuseAndValidationTest {
     }
 
     @Nested
+    @DisplayName("[보안] 소셜 연동 해제")
+    class UnlinkTest {
+        private final UserDao userDao = mock(UserDao.class);
+        private final UserSocialDao socialDao = mock(UserSocialDao.class);
+        private final UserService userService = new UserService(
+                mock(InputValidator.class), mock(StockDao.class), userDao, socialDao, mock(S3Service.class));
+
+        private com.stock.dashboard.dto.UserSocialDto link(String provider) {
+            com.stock.dashboard.dto.UserSocialDto s = new com.stock.dashboard.dto.UserSocialDto();
+            s.setUserId(9);
+            s.setProvider(provider);
+            return s;
+        }
+
+        @Test
+        @DisplayName("메일 인증을 안 한 회원은 마지막 소셜 연동을 해제할 수 없다(409, 다시 로그인할 방법이 없어진다)")
+        void unverified_cannotRemoveLastLink() {
+            UserDto u = user(9, "kakao_123@kakao.com", "USER");
+            u.setEmailVerified("N");
+            when(userDao.findByEmail("kakao_123@kakao.com")).thenReturn(u);
+            when(socialDao.selectByUserId(9)).thenReturn(java.util.List.of(link("KAKAO")));
+
+            assertThatThrownBy(() -> userService.unlinkSocial("kakao_123@kakao.com", "kakao"))
+                    .isInstanceOfSatisfying(com.stock.dashboard.exception.BusinessException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT));
+            verify(socialDao, never()).deleteSocial(anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("다른 소셜 연동이 남거나 메일 인증을 마쳤으면 해제할 수 있다")
+        void otherLoginLeft_canUnlink() {
+            UserDto unverified = user(9, "kakao_123@kakao.com", "USER");
+            unverified.setEmailVerified("N");
+            when(userDao.findByEmail("kakao_123@kakao.com")).thenReturn(unverified);
+            when(socialDao.selectByUserId(9)).thenReturn(java.util.List.of(link("KAKAO"), link("GOOGLE")));
+            userService.unlinkSocial("kakao_123@kakao.com", "kakao");
+            verify(socialDao).deleteSocial(9, "KAKAO");
+
+            UserDto verified = user(10, "me@test.com", "USER");
+            verified.setEmailVerified("Y");
+            when(userDao.findByEmail("me@test.com")).thenReturn(verified);
+            userService.unlinkSocial("me@test.com", "google");
+            verify(socialDao).deleteSocial(10, "GOOGLE");
+        }
+    }
+
+    @Nested
     @DisplayName("포트폴리오")
     class PortfolioTest {
         private final PortfolioDao portfolioDao = mock(PortfolioDao.class);
