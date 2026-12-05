@@ -109,4 +109,21 @@ class RefreshCookieTest {
         mockMvc.perform(get("/api/auth/kakao/login")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/auth/google/login")).andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("[보안] 소셜 code 교환은 JSON POST 로만 받아 쿠키를 준다(GET 링크로 공격자 계정 쿠키를 심는 로그인 CSRF 차단)")
+    void socialExchangeOnlyJsonPost() throws Exception {
+        when(socialLoginService.kakaoLogin("c1")).thenReturn(tokens());
+
+        mockMvc.perform(post("/api/auth/kakao/exchange").contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"c1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Set-Cookie", Matchers.containsString("refresh_token=refresh-jwt")));
+
+        mockMvc.perform(get("/api/auth/kakao/exchange").param("code", "c1"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(header().doesNotExist("Set-Cookie"));
+        mockMvc.perform(post("/api/auth/google/exchange").contentType(MediaType.APPLICATION_FORM_URLENCODED).param("code", "c1"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(header().doesNotExist("Set-Cookie"));
+    }
 }

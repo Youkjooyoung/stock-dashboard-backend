@@ -23,8 +23,9 @@
         WHERE USER_ID = #{userId}
     </update>
 
+    <!-- FOR UPDATE: 권한 변경 트랜잭션 안에서만 쓴다. 두 관리자가 동시에 서로를 해제해 관리자가 0명이 되는 것을 막는다. -->
     <select id="countActiveAdmins" resultType="int">
-        SELECT COUNT(*) FROM USERS WHERE ROLE = 'ADMIN' AND DELETED_AT IS NULL
+        SELECT COUNT(*) FROM USERS WHERE ROLE = 'ADMIN' AND DELETED_AT IS NULL FOR UPDATE
     </select>
 
     <select id="selectStats" resultType="java.util.HashMap">

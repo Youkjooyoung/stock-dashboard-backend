@@ -1,8 +1,11 @@
 package com.stock.dashboard.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.http.HttpClient;
@@ -13,7 +16,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
-@DisplayName("뉴스: 네이버 오류 응답은 캐시하지 않는다")
+import com.stock.dashboard.exception.BusinessException;
+
+@DisplayName("뉴스: 네이버 오류 응답 캐시·검색 한도")
 class NewsServiceTest {
 
     @SuppressWarnings("unchecked")
@@ -38,7 +43,42 @@ class NewsServiceTest {
                 "{\"items\":[{\"title\":\"t\",\"link\":\"https://n.test/1\",\"description\":\"d\",\"pubDate\":\"p\"}]}");
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(limited, ok);
 
-        assertThat(service.getStockNews("삼성전자", 5)).isEmpty();
-        assertThat(service.getStockNews("삼성전자", 5)).hasSize(1);
+        assertThat(service.getStockNews("삼성전자", 5, "1.1.1.1")).isEmpty();
+        assertThat(service.getStockNews("삼성전자", 5, "1.1.1.1")).hasSize(1);
+    }
+
+    private NewsService serviceReturningOk(HttpClient httpClient) throws Exception {
+        NewsService service = new NewsService(httpClient);
+        ReflectionTestUtils.setField(service, "newsUrl", "https://example.test/news");
+        ReflectionTestUtils.setField(service, "clientId", "id");
+        ReflectionTestUtils.setField(service, "clientSecret", "secret");
+        HttpResponse<String> ok = response(200,
+                "{\"items\":[{\"title\":\"t\",\"link\":\"https://n.test/1\",\"description\":\"d\",\"pubDate\":\"p\"}]}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(ok);
+        return service;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("[보안] 한 IP 가 매번 다른 검색어로 네이버 한도를 다 쓰지 못한다(같은 IP 6번째부터 빈 목록, 다른 IP 는 계속 조회)")
+    void perIpLimit_protectsGlobalQuota() throws Exception {
+        HttpClient httpClient = mock(HttpClient.class);
+        NewsService service = serviceReturningOk(httpClient);
+
+        for (int i = 0; i < 5; i++) {
+            assertThat(service.getStockNews("검색어" + i, 5, "6.6.6.6")).hasSize(1);
+        }
+        assertThat(service.getStockNews("검색어5", 5, "6.6.6.6")).isEmpty();
+        assertThat(service.getStockNews("삼성전자", 5, "1.2.3.4")).hasSize(1);
+        verify(httpClient, times(6)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("[보안] 너무 긴 검색어는 거부한다")
+    void longQuery_rejected() {
+        NewsService service = new NewsService(mock(HttpClient.class));
+
+        assertThatThrownBy(() -> service.getStockNews("가".repeat(NewsService.MAX_QUERY_LENGTH + 1), 5, "1.1.1.1"))
+                .isInstanceOf(BusinessException.class);
     }
 }

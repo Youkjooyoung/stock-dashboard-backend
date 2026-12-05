@@ -1,6 +1,7 @@
 package com.stock.dashboard.service;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -46,6 +47,9 @@ public class IdentityService {
     private static final String TEMP_PASSWORD_CHARS =
             "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$";
     private static final SecureRandom RANDOM = new SecureRandom();
+    // 키는 PortOne 이 완료로 확인한 impUid 뿐이라 개수가 정해져 있다.
+    // shortcut: 서버 메모리라 재시작하면 잊는다(가입·복구에 쓴 impUid 는 CERTIFICATION_USE 로 계속 막힘). 서버를 늘리면 공용 저장소로 옮긴다.
+    private final RequestLimiter certifyOnce = new RequestLimiter(1, Duration.ofHours(1), Clock.systemUTC());
 
     /** 같은 본인인증 결과(imp_uid)를 두 번 쓰지 못하게 기록한다. 회원이 파기돼도 기록은 남고 USER_ID 만 비워진다. */
     public void consumeCertification(String impUid, int userId, String purpose) {
@@ -62,6 +66,9 @@ public class IdentityService {
      */
     public Map<String, Object> verifyCertification(String impUid) throws Exception {
         Map<String, String> cert = portoneService.getCertification(impUid);
+        // 로그인 없이 부르는 API 라, impUid 만 알면 남의 실명·전화번호를 몇 번이든 볼 수 있었다. 한 번만 보여 준다.
+        if (certificationUseDao.countByImpUid(impUid) > 0 || !certifyOnce.tryAcquire(impUid))
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 확인한 본인인증입니다. 다시 인증해주세요.");
         String name  = cert.get("name");
         String phoneNormalized = normalizePhone(cert.get("phone"));
 
