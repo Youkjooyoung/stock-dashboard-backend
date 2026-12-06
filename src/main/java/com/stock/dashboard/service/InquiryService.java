@@ -91,9 +91,15 @@ public class InquiryService {
         dto.setTitle(t);
         dto.setContent(c);
         dto.setStatus("OPEN");
-        inquiryDao.insertInquiry(dto);
-        for (String key : attachments.upload(images, FOLDER, 0))
-            imageDao.insertInquiryImage(dto.getInquiryId(), QUESTION, key);
+        try {
+            inquiryDao.insertInquiry(dto);
+            for (String key : attachments.upload(images, FOLDER, 0))
+                imageDao.insertInquiryImage(dto.getInquiryId(), QUESTION, key);
+        } catch (RuntimeException e) {
+            // 이미지 형식·크기 오류 등으로 저장되지 않은 문의는 1시간 한도에 넣지 않는다.
+            createLimiter.release(email);
+            throw e;
+        }
         return dto;
     }
 

@@ -43,16 +43,10 @@ public class S3Service {
 
     @PostConstruct
     public void init() {
-        s3Client = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(accessKey, secretKey)))
-                .build();
-        presigner = S3Presigner.builder()
-                .region(Region.of(region))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(accessKey, secretKey)))
-                .build();
+        StaticCredentialsProvider credentials =
+                StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey));
+        s3Client  = S3Client.builder().region(Region.of(region)).credentialsProvider(credentials).build();
+        presigner = S3Presigner.builder().region(Region.of(region)).credentialsProvider(credentials).build();
     }
 
     /** 첨부 이미지를 올리고 S3 키를 돌려준다. 주소는 공개하지 않고 presignedUrl 로만 보여 준다. */
@@ -82,20 +76,7 @@ public class S3Service {
      * (클라이언트가 보낸 파일명·Content-Type 을 그대로 쓰면 SVG·HTML 이 이미지인 척 올라갈 수 있다).
      */
     public String upload(MultipartFile file, String folder, String ext, String contentType) throws IOException {
-        String key = folder + "/" + UUID.randomUUID() + ext;
-
-        try (InputStream in = file.getInputStream()) {
-            s3Client.putObject(
-                    PutObjectRequest.builder()
-                            .bucket(bucket)
-                            .key(key)
-                            .contentType(contentType)
-                            .build(),
-                    RequestBody.fromInputStream(in, file.getSize())
-            );
-        }
-
-        return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + key;
+        return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + uploadPrivate(file, folder, ext, contentType);
     }
 
     /** 우리 S3 주소가 아니면(소셜 프로필 사진 등) 아무것도 하지 않는다. */

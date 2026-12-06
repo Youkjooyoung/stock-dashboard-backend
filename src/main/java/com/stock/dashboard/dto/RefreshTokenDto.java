@@ -10,6 +10,5 @@ public class RefreshTokenDto {
 	private String token;
 	private int tokenId;
 	private int userId;
-	private String prevToken;
 	private Date prevValidUntil;
 }

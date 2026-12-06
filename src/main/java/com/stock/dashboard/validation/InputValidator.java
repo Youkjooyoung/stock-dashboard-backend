@@ -18,6 +18,12 @@ public class InputValidator {
     private static final String PASSWORD_PATTERN = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[!@#$%^&*]).{8,64}$";
     private static final String PHONE_PATTERN    = "^01[0-9]{8,9}$";
     private static final int    EMAIL_MAX_LENGTH = 100;
+    private static final String TICKER_PATTERN   = "^[0-9A-Z]{6,12}$";
+
+    /** 종목코드 형식. 실제 허용 여부는 STOCK_ITEM 에 있는지로 한 번 더 본다. 컨트롤러·서비스가 같은 규칙을 쓴다. */
+    public static boolean isTicker(String ticker) {
+        return ticker != null && ticker.matches(TICKER_PATTERN);
+    }
 
     public void validateEmail(String email) {
         if (email == null || email.length() > EMAIL_MAX_LENGTH || !email.matches(EMAIL_PATTERN))

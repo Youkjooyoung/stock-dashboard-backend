@@ -65,7 +65,6 @@ class AuthServiceTransactionTest {
         RefreshTokenDto rotated = new RefreshTokenDto();
         rotated.setUserId(1);
         rotated.setToken("current-r");
-        rotated.setPrevToken("stolen-r");
         rotated.setPrevValidUntil(new Date(System.currentTimeMillis() - 1_000)); // 30초 유예가 이미 지남
         when(refreshTokenDao.findByPrevToken("stolen-r")).thenReturn(rotated);
 

@@ -20,7 +20,7 @@
     </select>
 
     <select id="findByPrevToken" parameterType="String" resultType="com.stock.dashboard.dto.RefreshTokenDto">
-        SELECT TOKEN_ID, USER_ID, TOKEN, EXPIRED_AT, PREV_TOKEN, PREV_VALID_UNTIL
+        SELECT TOKEN_ID, USER_ID, TOKEN, EXPIRED_AT, PREV_VALID_UNTIL
         FROM REFRESH_TOKEN
         WHERE PREV_TOKEN = #{token}
         FOR UPDATE

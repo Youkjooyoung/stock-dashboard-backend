@@ -10,5 +10,7 @@ import com.stock.dashboard.dto.PortfolioDto;
 public interface PortfolioDao {
     void insertPortfolio(PortfolioDto dto);
     List<PortfolioDto> selectByUserId(int userId);
+
+    int countByUserId(int userId);
     void deletePortfolio(int portfolioId, int userId);
 }

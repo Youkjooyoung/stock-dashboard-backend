@@ -113,7 +113,6 @@ public class SocialLoginService {
 
     /** 로그인한 사용자(email)에게 소셜 계정을 연결한다. email 은 서버가 발급한 state 에서 꺼낸 값이다. */
     public void linkSocial(String email, String provider, String code) throws Exception {
-        if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없습니다. 다시 시도해주세요.");
         UserDto user = userService.getUser(email);
         String linkRedirectUri = appBaseUrl + "/oauth/link";
         JsonNode info = switch (provider) {
@@ -144,6 +143,7 @@ public class SocialLoginService {
 
     // 소셜 로그인 2단계: 인가 code → 소셜 서비스의 액세스 토큰 → 사용자 정보(JSON)
     private JsonNode fetchKakaoUser(String code, String redirectUri) throws Exception {
+        requireCode(code);
         String tokenBody = formBody(Map.of(
             "grant_type", "authorization_code", "client_id", kakaoClientId,
             "client_secret", kakaoClientSecret, "redirect_uri", redirectUri, "code", code));
@@ -152,6 +152,7 @@ public class SocialLoginService {
     }
 
     private JsonNode fetchGoogleUser(String code, String redirectUri) throws Exception {
+        requireCode(code);
         String tokenBody = formBody(Map.of(
             "grant_type", "authorization_code", "client_id", googleClientId,
             "client_secret", googleClientSecret, "redirect_uri", redirectUri, "code", code));
@@ -226,6 +227,11 @@ public class SocialLoginService {
     // 이 소셜 계정을 회원에게 연동해 두어, 계정 설정에 연동됨으로 보이게 한다.
     // 회원 생성·연동 기록·토큰 저장을 한 트랜잭션으로 묶는다(중간에 실패하면 연동 없는 회원만 남았다).
     // 소셜 서버 호출은 이 앞에서 끝나므로, 트랜잭션이 외부 응답을 기다리며 DB 연결을 잡지 않는다.
+    // 로그인 없이 부르는 교환 API 라, code 없이 오면 Map.of 의 NPE 로 500 과 스택 로그가 남았다.
+    private static void requireCode(String code) {
+        if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없습니다. 다시 시도해주세요.");
+    }
+
     private Map<String, String> processSocialLogin(String provider, String email, String providerUserId, String nickname) {
         return new TransactionTemplate(txManager).execute(status -> createOrLinkAndIssue(provider, email, providerUserId, nickname));
     }

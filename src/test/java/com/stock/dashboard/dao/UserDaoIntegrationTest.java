@@ -43,8 +43,6 @@ class UserDaoIntegrationTest {
         dto.setName("홍길동");
         dto.setNickname(nickname);
         dto.setPhone("01012345678");
-        dto.setAddress("서울");
-        dto.setAddressDetail("101호");
         return dto;
     }
 

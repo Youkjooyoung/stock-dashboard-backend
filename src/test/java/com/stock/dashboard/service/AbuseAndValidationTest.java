@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Collections;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -197,7 +196,7 @@ class AbuseAndValidationTest {
         void rejectsOverLimit() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             StockItemDto item = new StockItemDto();
-            item.setItemId(7); item.setTicker("005930"); item.setItemNm("삼성전자");
+            item.setItemId(7); item.setTicker("005930");
             when(stockDao.selectItemByTicker("005930")).thenReturn(item);
             when(alertDao.countActiveByUserId(1)).thenReturn(50);
             assertThatThrownBy(() -> service.addAlert("me@test.com", alert("ABOVE", "005930", 1000)))
@@ -210,7 +209,7 @@ class AbuseAndValidationTest {
         void usesServerStockInfo() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             StockItemDto item = new StockItemDto();
-            item.setItemId(7); item.setTicker("005930"); item.setItemNm("삼성전자");
+            item.setItemId(7); item.setTicker("005930");
             when(stockDao.selectItemByTicker("005930")).thenReturn(item);
 
             service.addAlert("me@test.com", alert("ABOVE", "005930", 1000));
@@ -275,12 +274,12 @@ class AbuseAndValidationTest {
         private final PortfolioDao portfolioDao = mock(PortfolioDao.class);
         private final UserDao userDao = mock(UserDao.class);
         private final StockDao stockDao = mock(StockDao.class);
-        private final PortfolioService service = new PortfolioService(portfolioDao, stockDao,
+        private final PortfolioService service = new PortfolioService(portfolioDao, stockDao, userDao,
                 new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
 
         private void stubSamsung() {
             StockItemDto samsung = new StockItemDto();
-            samsung.setItemId(7); samsung.setTicker("005930"); samsung.setItemNm("삼성전자");
+            samsung.setItemId(7); samsung.setTicker("005930");
             when(stockDao.selectItemByTicker("005930")).thenReturn(samsung);
         }
 
@@ -314,7 +313,7 @@ class AbuseAndValidationTest {
         @DisplayName("정상 값은 STOCK_ITEM 의 ITEM_ID 로 저장한다")
         void savesValid() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
-            when(portfolioDao.selectByUserId(1)).thenReturn(List.of());
+            when(portfolioDao.countByUserId(1)).thenReturn(0);
             stubSamsung();
             service.addPortfolio("me@test.com", item(10, 72000, "20240102"));
             ArgumentCaptor<PortfolioDto> saved = ArgumentCaptor.forClass(PortfolioDto.class);
@@ -327,7 +326,7 @@ class AbuseAndValidationTest {
         @DisplayName("매수일은 서버 시간대가 아니라 한국 날짜로 판단한다(오늘은 허용, 내일은 거부)")
         void buyDate_usesSeoulDate() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
-            when(portfolioDao.selectByUserId(1)).thenReturn(List.of());
+            when(portfolioDao.countByUserId(1)).thenReturn(0);
             stubSamsung();
             java.util.TimeZone original = java.util.TimeZone.getDefault();
             try {
@@ -358,8 +357,12 @@ class AbuseAndValidationTest {
         void rejectsOverLimit() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             stubSamsung();
-            when(portfolioDao.selectByUserId(1)).thenReturn(Collections.nCopies(100, new PortfolioDto()));
+            when(portfolioDao.countByUserId(1)).thenReturn(100);
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, "20240102"))).hasMessageContaining("최대 100개");
+            // 동시에 여러 번 보내도 상한을 넘지 않도록, 세기 전에 회원 행을 잠근다.
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(userDao, portfolioDao);
+            order.verify(userDao).lockUser(1);
+            order.verify(portfolioDao).countByUserId(1);
         }
     }
 }

@@ -286,4 +286,13 @@ class SocialLoginServiceTest {
         verify(txManager).rollback(any());
         verify(txManager, never()).commit(any());
     }
+
+    @Test
+    @DisplayName("code 없이 온 소셜 로그인은 토큰 교환 전에 400 으로 거른다(NPE 로 500 이 나지 않는다)")
+    void socialLogin_missingCode_rejected() {
+        for (String code : new String[] { null, " " }) {
+            assertThatThrownBy(() -> socialLoginService.kakaoLogin(code)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> socialLoginService.googleLogin(code)).isInstanceOf(BusinessException.class);
+        }
+    }
 }

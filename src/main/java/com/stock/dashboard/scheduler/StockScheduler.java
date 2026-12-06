@@ -72,7 +72,8 @@ public class StockScheduler {
 		}
 		// 날짜마다 보내면 접속자 전원이 5번씩 최신 시세를 다시 읽었다. 백필이 끝난 뒤 한 번만 알린다.
 		// 한 시장만 실패해도 다른 시장은 저장됐을 수 있으므로 성공 여부와 관계없이 보낸다(캐시는 이미 비워졌다).
-		messagingTemplate.convertAndSend("/topic/prices", (Object) Map.of("basDt", from.minusDays(1).format(FMT)));
+		// 화면은 신호만 받고 시세를 다시 읽는다(내용은 쓰지 않는다).
+		messagingTemplate.convertAndSend("/topic/prices", (Object) Map.of());
 	}
 
 	private void collect(String basDt) {

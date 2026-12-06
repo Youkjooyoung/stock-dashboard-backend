@@ -85,10 +85,10 @@ public class SecurityConfig {
                     "/api/auth/google/**",
                     "/api/news/**",
                     "/ws/**",
-                    "/actuator/health",
-                    "/actuator/health/**",
-                    "/actuator/info"
+                    "/actuator/health"
                 ).permitAll()
+                // 공지는 로그인 없이도 보는 화면(공지사항 메뉴)이다.
+                .requestMatchers(HttpMethod.GET, "/api/notices").permitAll()
                 .requestMatchers(HttpMethod.GET,
                     "/api/stock/prices",
                     "/api/stock/prices/*",

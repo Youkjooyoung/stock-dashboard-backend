@@ -50,7 +50,13 @@
         LIMIT 5
     </select>
 
-    <select id="selectAllAlerts" resultType="java.util.HashMap">
+    <!-- DATETIME 을 Map 에 그대로 담으면 시간대 없는 LocalDateTime(DB 의 UTC 벽시계)이 나가 화면에 9시간 이르게 보였다.
+         Date 로 받으면 Connector/J 가 DB 시간대로 바꿔 다른 DTO 와 같은 형식으로 나간다. -->
+    <resultMap id="rowWithCreatedAt" type="java.util.HashMap" autoMapping="true">
+        <result column="createdAt" property="createdAt" javaType="java.util.Date" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <select id="selectAllAlerts" resultMap="rowWithCreatedAt">
         SELECT A.ALERT_ID AS alertId, A.USER_ID AS userId, U.EMAIL AS email,
                I.TICKER AS ticker, I.ITEM_NM AS stockName, A.TARGET_PRICE AS targetPrice,
                A.ALERT_TYPE AS alertType, A.IS_TRIGGERED AS isTriggered, A.CREATED_AT AS createdAt
@@ -62,7 +68,7 @@
     </select>
 
     <!-- 파기된 회원의 메시지는 USER_ID 가 비어 이메일도 비어 있다. -->
-    <select id="selectAllChats" resultType="java.util.HashMap">
+    <select id="selectAllChats" resultMap="rowWithCreatedAt">
         SELECT C.MSG_ID AS msgId, U.EMAIL AS userEmail, I.TICKER AS ticker,
                LEFT(C.CONTENT, 50) AS content, C.CREATED_AT AS createdAt
         FROM CHAT_MESSAGE C
@@ -73,7 +79,7 @@
     </select>
 
     <select id="selectAllStocks" resultType="java.util.HashMap">
-        SELECT TICKER AS ticker, ITEM_NM AS name, MARKET AS market, CREATED_AT AS createdAt
+        SELECT TICKER AS ticker, ITEM_NM AS name, MARKET AS market
         FROM STOCK_ITEM
         ORDER BY CREATED_AT DESC
     </select>

@@ -67,6 +67,15 @@ class UserServiceTest {
         }
 
         @Test
+        @DisplayName("닉네임 중복 확인도 형식부터 본다(형식이 틀린 닉네임에 '사용 가능'을 주지 않는다)")
+        void checkNickname_validatesFormat() {
+            org.mockito.Mockito.doThrow(new com.stock.dashboard.exception.BusinessException("닉네임 형식"))
+                    .when(validator).validateNickname("a!");
+            assertThatThrownBy(() -> userService.checkNicknameExists("a!")).hasMessageContaining("닉네임 형식");
+            verify(userDao, never()).checkNicknameExists(any());
+        }
+
+        @Test
         @DisplayName("로그인 사용자 정보가 없으면 NPE 대신 다시 로그인 안내")
         void missingUser_returnsUnauthorizedMessage() {
             when(userDao.findByEmail("gone@test.com")).thenReturn(null);

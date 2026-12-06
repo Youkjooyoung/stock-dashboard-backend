@@ -9,7 +9,9 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.stock.dashboard.validation.InputValidator;
 import com.stock.dashboard.security.JwtUtil;
@@ -39,6 +41,7 @@ public class AuthService {
     private final RefreshTokenDao       refreshTokenDao;
     private final UserDao               userDao;
     private final UserTokenService      userTokenService;
+    private final PlatformTransactionManager txManager;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     // 비밀번호 재설정·인증 메일은 회원마다 1시간에 3통까지(합쳐서) 보낸다.
     private final RequestLimiter        mailLimiter = new RequestLimiter(3, Duration.ofHours(1), Clock.systemUTC());
@@ -49,19 +52,23 @@ public class AuthService {
     private static final int    ROTATION_GRACE_SECONDS = 30;
     // 계정 누적 실패 잠금 기준은 UserMapper.updateLoginFail 의 20 이다(여러 IP 로 나눈 대입 공격 대비).
 
-    /** 이메일 회원가입. 본인인증(PortOne) 결과와 입력한 이름·전화번호가 같아야 가입되고, 인증 메일을 보낸다. */
-    @Transactional(rollbackFor = Exception.class)
+    /**
+     * 이메일 회원가입. 본인인증(PortOne) 결과와 입력한 이름·전화번호가 같아야 가입되고, 인증 메일을 보낸다.
+     * PortOne 조회는 트랜잭션 밖에서 한다(외부 응답을 기다리는 동안 DB 연결을 잡지 않게).
+     * 저장과 인증 메일은 한 트랜잭션이라, 메일 발송이 실패하면 가입도 되돌린다.
+     */
     public void signup(UserSignupRequest req) throws Exception {
         validator.validateEmail(req.getEmail());
         validator.validatePassword(req.getPassword());
         validator.validateNickname(req.getNickname());
         validator.validatePhone(req.getPhone());
 
-        if (checkEmailExists(req.getEmail()))
+        // 탈퇴한 회원의 이메일도 파기(14일 뒤) 전까지 USERS 에 남아 있다. 저장 단계 키 중복으로 실패하면 쓴 본인인증만 날아갔다.
+        UserDto existing = userDao.findByEmailIncludeDeleted(req.getEmail());
+        if (existing != null && existing.getDeletedAt() != null)
+            throw new BusinessException("탈퇴 처리 중인 이메일입니다. 탈퇴 14일 안이면 계정 복구를 이용해주세요.");
+        if (existing != null)
             throw new BusinessException("이미 사용 중인 이메일입니다.");
-
-        if (req.getImpUid() == null || req.getImpUid().isBlank())
-            throw new BusinessException("본인인증이 필요합니다.");
 
         Map<String, String> certData = portoneService.getCertification(req.getImpUid());
         // 이름·전화번호는 사용자가 보낸 값이 아니라 본인인증 결과와 같아야 한다.
@@ -75,14 +82,20 @@ public class AuthService {
         dto.setName(certData.get("name"));
         dto.setNickname(req.getNickname());
         dto.setPhone(IdentityService.normalizePhone(certData.get("phone")));
-        dto.setAddress(req.getAddress());
-        dto.setAddressDetail(req.getAddressDetail());
 
-        userDao.insertUser(dto);
-        // 본인인증 1회 사용 기록에 새 USER_ID 를 남긴다. 이미 쓴 인증이면 409 로 가입 전체가 롤백된다.
-        identityService.consumeCertification(req.getImpUid(), dto.getUserId(), "SIGNUP");
-        String token = userTokenService.issue(dto.getUserId(), UserTokenService.EMAIL_VERIFY, UserTokenService.EMAIL_VERIFY_TTL);
-        emailService.sendVerificationEmail(dto.getEmail(), token);
+        new TransactionTemplate(txManager).executeWithoutResult(status -> {
+            userDao.insertUser(dto);
+            // 본인인증 1회 사용 기록에 새 USER_ID 를 남긴다. 이미 쓴 인증이면 409 로 가입 전체가 롤백된다.
+            identityService.consumeCertification(req.getImpUid(), dto.getUserId(), "SIGNUP");
+            String token = userTokenService.issue(dto.getUserId(), UserTokenService.EMAIL_VERIFY, UserTokenService.EMAIL_VERIFY_TTL);
+            try {
+                emailService.sendVerificationEmail(dto.getEmail(), token);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException("인증 메일 발송 실패", e);
+            }
+        });
     }
 
     /**
@@ -154,7 +167,6 @@ public class AuthService {
                     "로그인 실패가 많아 계정이 잠겼습니다. " + minutesLeft(Duration.ofMillis(until.getTime() - System.currentTimeMillis())) + "분 뒤 다시 시도해주세요.");
         userDao.resetLoginFail(user.getEmail());
         user.setAccountLocked("N");
-        user.setLoginFailCnt(0);
         user.setLockedUntil(null);
     }
 
@@ -232,6 +244,8 @@ public class AuthService {
         user.setUserId(found.getUserId());
         user.setPassword(passwordEncoder.encode(newPassword));
         userDao.updatePassword(user);
+        // 복구 뒤 "비밀번호 변경 필요" 표시가 남으면, 방금 정한 비밀번호를 유료 본인인증으로 또 바꿔야 했다.
+        userDao.updateForcePwChange(found.getUserId(), "N");
         userTokenService.delete(found.getUserId(), UserTokenService.PASSWORD_RESET);
         // 비밀번호를 재설정하면 기존 로그인(리프레시 토큰)을 모두 끊는다.
         refreshTokenDao.deleteByUserId(found.getUserId());

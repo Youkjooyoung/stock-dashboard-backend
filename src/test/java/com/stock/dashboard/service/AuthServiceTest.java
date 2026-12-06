@@ -48,6 +48,7 @@ class AuthServiceTest {
     @Mock private RefreshTokenDao refreshTokenDao;
     @Mock private UserDao         userDao;
     @Mock private UserTokenService userTokenService;
+    @Mock private org.springframework.transaction.PlatformTransactionManager txManager;
 
     @InjectMocks
     private AuthService authService;
@@ -227,6 +228,23 @@ class AuthServiceTest {
             order.verify(userDao).insertUser(any());
             order.verify(identityService).consumeCertification(eq("imp_1"), anyInt(), eq("SIGNUP"));
         }
+
+        @Test
+        @DisplayName("탈퇴 처리 중인 이메일로는 본인인증을 쓰기 전에 막고 복구를 안내한다")
+        void signup_withdrawnEmail_rejectedBeforeCertification() throws Exception {
+            com.stock.dashboard.dto.UserSignupRequest req = new com.stock.dashboard.dto.UserSignupRequest();
+            req.setEmail("gone@test.com");
+            req.setPassword("P@ssw0rd!");
+            req.setNickname("newbie");
+            req.setImpUid("imp_1");
+            UserDto deleted = new UserDto();
+            deleted.setDeletedAt(new Date());
+            when(userDao.findByEmailIncludeDeleted("gone@test.com")).thenReturn(deleted);
+
+            assertThatThrownBy(() -> authService.signup(req)).hasMessageContaining("계정 복구");
+            verify(portoneService, never()).getCertification(any());
+            verify(userDao, never()).insertUser(any());
+        }
     }
 
     @Nested
@@ -367,7 +385,6 @@ class AuthServiceTest {
             dto.setTokenId(5);
             dto.setUserId(1);
             dto.setToken(token);
-            dto.setPrevToken(prev);
             dto.setPrevValidUntil(prev == null ? null : new Date(System.currentTimeMillis() + prevValidForMs));
             return dto;
         }
@@ -430,13 +447,15 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("비밀번호를 재설정하면 기존 리프레시 토큰을 모두 끊는다")
+        @DisplayName("비밀번호를 재설정하면 기존 리프레시 토큰을 모두 끊고, 비밀번호 변경 요구 표시도 지운다")
         void resetPassword_revokesRefreshTokens() {
             when(userTokenService.find(UserTokenService.PASSWORD_RESET, "t")).thenReturn(token(1, 60_000));
 
             authService.resetPassword("t", "NewPass@1");
 
             verify(userDao).updatePassword(any());
+            // 관리자 초기화·복구 뒤 남은 "비밀번호를 바꿔 주세요" 안내가 재설정 뒤에도 계속 떴다.
+            verify(userDao).updateForcePwChange(1, "N");
             verify(userTokenService).delete(1, UserTokenService.PASSWORD_RESET);
             verify(refreshTokenDao).deleteByUserId(1);
         }

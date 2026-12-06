@@ -19,7 +19,6 @@
 
     <select id="findByEmail" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
         SELECT USER_ID, EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
-               ADDRESS, ADDRESS_DETAIL,
                EMAIL_VERIFIED,
                LOGIN_FAIL_CNT, ACCOUNT_LOCKED, LOCKED_UNTIL, CREATED_AT, ROLE,
                DELETED_AT, DELETE_REASON, FORCE_PW_CHANGE
@@ -31,11 +30,9 @@
     <insert id="insertUser" parameterType="com.stock.dashboard.dto.UserDto" useGeneratedKeys="true" keyProperty="userId" keyColumn="USER_ID">
         INSERT INTO USERS (
             EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
-            ADDRESS, ADDRESS_DETAIL,
             EMAIL_VERIFIED, CREATED_AT
         ) VALUES (
             #{email}, #{password}, #{name}, #{nickname}, #{phone},
-            #{address}, #{addressDetail},
             'N', NOW()
         )
     </insert>
@@ -118,7 +115,6 @@
 
     <select id="findByEmailIncludeDeleted" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
         SELECT USER_ID, EMAIL, PASSWORD, NAME, NICKNAME, PHONE,
-               ADDRESS, ADDRESS_DETAIL,
                EMAIL_VERIFIED,
                LOGIN_FAIL_CNT, ACCOUNT_LOCKED, LOCKED_UNTIL, CREATED_AT, ROLE,
                DELETED_AT, DELETE_REASON, FORCE_PW_CHANGE

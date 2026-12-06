@@ -16,7 +16,7 @@
 | 데이터 | MySQL 8, MyBatis, Flyway |
 | 인증·보안 | Spring Security, JWT(Access·Refresh), Kakao·Google OAuth, PortOne 본인인증 |
 | 실시간 | WebSocket(STOMP + SockJS) |
-| 캐시·운영 | Spring Cache(서버 메모리), Actuator, Prometheus |
+| 캐시·운영 | Spring Cache(서버 메모리), Actuator |
 | 외부 연동 | 공공데이터포털 주식시세, 네이버 뉴스, Claude API, Resend(메일), AWS S3 |
 | 빌드·배포 | Maven, GitHub Actions, AWS EC2 + nginx |
 

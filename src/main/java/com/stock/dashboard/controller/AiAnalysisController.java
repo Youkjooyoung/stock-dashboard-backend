@@ -2,6 +2,7 @@ package com.stock.dashboard.controller;
 
 import java.util.Map;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,8 +44,14 @@ public class AiAnalysisController {
             throw new BusinessException("분석 요청은 " + MAX_PROMPT_LENGTH + "자 이하로 보내주세요.");
         }
         aiUsageLimiter.acquire(email);
-        String investStyle = userService.getInvestStyle(email);
-        return ResponseEntity.ok(Map.of("analysis", aiAnalysisService.analyze(prompt, investStyle)));
+        try {
+            String investStyle = userService.getInvestStyle(email);
+            return ResponseEntity.ok(Map.of("analysis", aiAnalysisService.analyze(prompt, investStyle)));
+        } catch (BusinessException e) {
+            // 503 은 키 없음·API 오류 응답이라 과금되지 않았다. 시간 초과·거절 등은 과금됐을 수 있어 그대로 둔다.
+            if (e.getStatus() == HttpStatus.SERVICE_UNAVAILABLE) aiUsageLimiter.release(email);
+            throw e;
+        }
     }
 
     /** 최근 1시간 AI 분석 사용 횟수와 한도 */

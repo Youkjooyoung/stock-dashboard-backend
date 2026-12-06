@@ -89,7 +89,7 @@ public class AuthController {
     @GetMapping("/google/login")
     public void googleLogin(@RequestParam String state, HttpServletResponse response) throws Exception {
         response.sendRedirect(String.format(
-            "https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=openid%%20email%%20profile&access_type=offline",
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=%s&redirect_uri=%s&response_type=code&scope=openid%%20email%%20profile",
             googleClientId, googleRedirectUri
         ) + stateParam(state));
     }

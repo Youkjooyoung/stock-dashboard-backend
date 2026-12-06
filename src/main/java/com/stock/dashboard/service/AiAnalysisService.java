@@ -80,8 +80,9 @@ public class AiAnalysisService {
             response = client.beta().messages().create(params);
         } catch (AnthropicServiceException e) {
             // 키와 본문은 남기지 않는다. 상태 코드와 오류 종류만 남긴다.
+            // API 가 오류로 응답한 경우라 과금되지 않는다. 503 이면 컨트롤러가 사용 횟수를 돌려준다.
             log.error("Claude API error: status={} type={}", e.statusCode(), e.type().orElse(null));
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, FAILED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, FAILED);
         } catch (AnthropicException e) {
             log.error("Claude API call failed: {}", e.getClass().getSimpleName());
             throw new BusinessException(HttpStatus.BAD_GATEWAY, FAILED);
