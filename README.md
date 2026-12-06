@@ -117,6 +117,9 @@ RUN_INTEGRATION_TESTS=true ./mvnw test -Dtest='*IntegrationTest'
 
 운영 서버에서는 nginx가 HTTPS와 인증 API 요청 횟수 제한을 맡고, 뒤의 Spring(8443)으로 요청을 넘깁니다.
 
+메일 발신 주소(`RESEND_FROM_EMAIL`)는 Resend에서 인증한 `jyyouk.shop` 도메인을 씁니다(`개미레이더 <no-reply@jyyouk.shop>`).
+`onboarding@resend.dev`로 바꾸면 Resend 계정 주인 외의 주소로는 메일이 가지 않습니다(403).
+
 ---
 
 ## 보안 원칙
