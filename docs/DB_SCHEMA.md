@@ -1,6 +1,6 @@
 # DB 스키마 (개미레이더)
 
-MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V14(2026-12-06) 기준이다.
+MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V15(2026-12-06) 기준이다.
 
 ## 규칙
 
@@ -54,8 +54,8 @@ erDiagram
         VARCHAR NAME
         VARCHAR NICKNAME UK
         VARCHAR PHONE
-        VARCHAR ADDRESS
-        VARCHAR ADDRESS_DETAIL
+        VARCHAR ADDRESS "V15부터 비움(수집 안 함)"
+        VARCHAR ADDRESS_DETAIL "V15부터 비움(수집 안 함)"
         CHAR EMAIL_VERIFIED "Y/N"
         INT LOGIN_FAIL_CNT
         CHAR ACCOUNT_LOCKED "Y/N"
@@ -213,6 +213,7 @@ erDiagram
 | V12 | 2026-12-06 | USER_SOCIAL 에 소셜 회원번호(PROVIDER_USER_ID)와 유니크 키 추가. 대체 주소 행은 주소에서 채우고, 나머지는 다음 로그인 때 채운다 |
 | V13 | 2026-12-06 | 문의 카테고리(INQUIRY.CATEGORY, 기존 문의는 ETC), 문의·답변·공지 첨부 이미지(INQUIRY_IMAGE, NOTICE_IMAGE) |
 | V14 | 2026-12-06 | USER_SOCIAL 이메일 유니크 키를 일반 인덱스로(연동은 V12 회원번호로 구분, 이메일은 바뀌거나 다시 쓰일 수 있음) |
+| V15 | 2026-12-06 | 회원 주소(ADDRESS, ADDRESS_DETAIL) 값을 비움. 가입 때 더 이상 받지 않는다. 열은 남김 |
 
 ### 운영 적용 순서(V7~V11)
 
