@@ -5,13 +5,13 @@
 <mapper namespace="com.stock.dashboard.dao.StockDao">
 
     <select id="selectAllItems" resultType="com.stock.dashboard.dto.StockItemDto">
-        SELECT ITEM_ID, TICKER, ITEM_NM, MARKET
+        SELECT ITEM_ID, TICKER
         FROM STOCK_ITEM
         ORDER BY ITEM_ID
     </select>
 
     <select id="selectItemByTicker" parameterType="String" resultType="com.stock.dashboard.dto.StockItemDto">
-        SELECT ITEM_ID, TICKER, ITEM_NM, MARKET
+        SELECT ITEM_ID, TICKER
         FROM STOCK_ITEM
         WHERE TICKER = #{ticker}
     </select>
@@ -39,60 +39,42 @@
         )
     </insert>
 
+    <!-- 시세 조회가 함께 쓰는 컬럼(프론트가 읽는 공공데이터 필드 이름) -->
+    <sql id="priceColumns">
+        P.OPEN_PRICE AS mkp, P.CLOSE_PRICE AS clpr, P.HIGH_PRICE AS hipr, P.LOW_PRICE AS lopr, P.VOLUME AS trqu,
+        DATE_FORMAT(P.TRADE_DATE, '%Y%m%d') AS basDt,
+        I.TICKER AS srtnCd, I.ITEM_NM AS itmsNm, I.MARKET AS mrktCtg
+    </sql>
+
+    <!-- 대시보드: 가장 최근 거래일 하루치 -->
     <select id="selectLatestPrices" resultType="com.stock.dashboard.dto.StockPriceDto">
-        WITH MAX_DATE AS (
-            SELECT MAX(TRADE_DATE) AS DT FROM STOCK_PRICE
-        )
-        SELECT P.OPEN_PRICE AS mkp,
-            P.CLOSE_PRICE AS clpr,
-            P.HIGH_PRICE AS hipr,
-            P.LOW_PRICE AS lopr,
-            P.VOLUME AS trqu,
-            DATE_FORMAT(P.TRADE_DATE, '%Y%m%d') AS basDt,
-            I.ITEM_ID AS itemId,
-            I.TICKER AS srtnCd,
-            I.ITEM_NM AS itmsNm,
-            I.MARKET AS mrktCtg
+        SELECT <include refid="priceColumns"/>, I.ITEM_ID AS itemId
         FROM STOCK_PRICE P
         JOIN STOCK_ITEM I ON P.ITEM_ID = I.ITEM_ID
-        JOIN MAX_DATE M ON P.TRADE_DATE = M.DT
+        WHERE P.TRADE_DATE = (SELECT MAX(TRADE_DATE) FROM STOCK_PRICE)
         ORDER BY P.VOLUME DESC
     </select>
 
+    <!-- 관심종목·가격 알림: 종목마다 그 종목의 최신일. 시장별로 따로 저장되므로 전체 최신일로 맞추면
+         한 시장만 들어온 날 다른 시장 종목이 빠지고 알림도 검사되지 않았다. -->
     <select id="selectLatestPricesByItemIds" resultType="com.stock.dashboard.dto.StockPriceDto">
-        WITH MAX_DATE AS (
-            SELECT MAX(TRADE_DATE) AS DT FROM STOCK_PRICE
-        )
-        SELECT P.OPEN_PRICE AS mkp,
-            P.CLOSE_PRICE AS clpr,
-            P.HIGH_PRICE AS hipr,
-            P.LOW_PRICE AS lopr,
-            P.VOLUME AS trqu,
-            DATE_FORMAT(P.TRADE_DATE, '%Y%m%d') AS basDt,
-            I.ITEM_ID AS itemId,
-            I.TICKER AS srtnCd,
-            I.ITEM_NM AS itmsNm,
-            I.MARKET AS mrktCtg
+        SELECT <include refid="priceColumns"/>, I.ITEM_ID AS itemId
         FROM STOCK_PRICE P
         JOIN STOCK_ITEM I ON P.ITEM_ID = I.ITEM_ID
-        JOIN MAX_DATE M ON P.TRADE_DATE = M.DT
-        WHERE I.ITEM_ID IN
-        <foreach item="id" collection="itemIds" open="(" separator="," close=")">
-            #{id}
-        </foreach>
+        JOIN (
+            SELECT ITEM_ID, MAX(TRADE_DATE) AS DT
+            FROM STOCK_PRICE
+            WHERE ITEM_ID IN
+            <foreach item="id" collection="itemIds" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+            GROUP BY ITEM_ID
+        ) L ON L.ITEM_ID = P.ITEM_ID AND L.DT = P.TRADE_DATE
         ORDER BY P.VOLUME DESC
     </select>
 
     <select id="selectPriceByTicker" parameterType="String" resultType="com.stock.dashboard.dto.StockPriceDto">
-        SELECT P.OPEN_PRICE AS mkp,
-            P.CLOSE_PRICE AS clpr,
-            P.HIGH_PRICE AS hipr,
-            P.LOW_PRICE AS lopr,
-            P.VOLUME AS trqu,
-            DATE_FORMAT(P.TRADE_DATE, '%Y%m%d') AS basDt,
-            I.TICKER AS srtnCd,
-            I.ITEM_NM AS itmsNm,
-            I.MARKET AS mrktCtg
+        SELECT <include refid="priceColumns"/>
         FROM STOCK_PRICE P
         JOIN STOCK_ITEM I ON P.ITEM_ID = I.ITEM_ID
         WHERE I.TICKER = #{ticker}
@@ -100,15 +82,7 @@
     </select>
 
     <select id="selectPriceByTickerAndDate" resultType="com.stock.dashboard.dto.StockPriceDto">
-        SELECT P.OPEN_PRICE AS mkp,
-            P.CLOSE_PRICE AS clpr,
-            P.HIGH_PRICE AS hipr,
-            P.LOW_PRICE AS lopr,
-            P.VOLUME AS trqu,
-            DATE_FORMAT(P.TRADE_DATE, '%Y%m%d') AS basDt,
-            I.TICKER AS srtnCd,
-            I.ITEM_NM AS itmsNm,
-            I.MARKET AS mrktCtg
+        SELECT <include refid="priceColumns"/>
         FROM STOCK_PRICE P
         JOIN STOCK_ITEM I ON P.ITEM_ID = I.ITEM_ID
         WHERE I.TICKER = #{ticker}

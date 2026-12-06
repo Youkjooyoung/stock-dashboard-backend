@@ -10,6 +10,10 @@
     </insert>
 
     <!-- 종목코드·종목명은 STOCK_ITEM 에서 가져온다. 화면은 매수일을 yyyyMMdd 문자열로 쓴다. -->
+    <select id="countByUserId" resultType="int">
+        SELECT COUNT(*) FROM PORTFOLIO WHERE USER_ID = #{userId}
+    </select>
+
     <select id="selectByUserId" parameterType="int" resultType="com.stock.dashboard.dto.PortfolioDto">
         SELECT P.PORTFOLIO_ID,
                P.USER_ID,
@@ -18,8 +22,7 @@
                I.ITEM_NM AS STOCK_NAME,
                P.QUANTITY,
                P.BUY_PRICE,
-               DATE_FORMAT(P.BUY_DATE, '%Y%m%d') AS BUY_DATE,
-               DATE_FORMAT(P.CREATED_AT, '%Y-%m-%d') AS CREATED_AT
+               DATE_FORMAT(P.BUY_DATE, '%Y%m%d') AS BUY_DATE
         FROM PORTFOLIO P
         JOIN STOCK_ITEM I ON I.ITEM_ID = P.ITEM_ID
         WHERE P.USER_ID = #{userId}

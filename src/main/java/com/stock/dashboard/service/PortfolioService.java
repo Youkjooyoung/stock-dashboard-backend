@@ -5,12 +5,14 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
-import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.stock.dashboard.dao.PortfolioDao;
 import com.stock.dashboard.dao.StockDao;
+import com.stock.dashboard.dao.UserDao;
+import com.stock.dashboard.validation.InputValidator;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.UserDto;
@@ -28,9 +30,9 @@ public class PortfolioService {
 
     private final PortfolioDao portfolioDao;
     private final StockDao     stockDao;
+    private final UserDao      userDao;
     private final UserService  userService;
 
-    private static final Pattern TICKER          = Pattern.compile("^[0-9A-Z]{1,20}$");
     private static final double  MAX_QUANTITY    = 99_999_999.99;  // QUANTITY DECIMAL(10,2)
     private static final int     MAX_ITEMS       = 100;
 
@@ -43,10 +45,11 @@ public class PortfolioService {
      * 보유 종목 추가. DB 컬럼 범위를 넘는 값은 500 대신 안내 메시지로 막는다.
      * 수집 중인 종목(STOCK_ITEM)만 담을 수 있다. 종목명은 입력값이 아니라 STOCK_ITEM 값을 쓴다.
      */
+    @Transactional
     public void addPortfolio(String email, PortfolioDto dto) {
         UserDto user = userService.getUser(email);
-        if (dto.getTicker() == null || !TICKER.matcher(dto.getTicker().toUpperCase()).matches())
-            throw new BusinessException("종목코드는 영문·숫자 1~20자여야 합니다.");
+        if (dto.getTicker() == null || !InputValidator.isTicker(dto.getTicker().toUpperCase()))
+            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
         StockItemDto item = stockDao.selectItemByTicker(dto.getTicker().toUpperCase());
         if (item == null)
             throw new BusinessException("수집 중인 종목만 담을 수 있습니다. 종목 검색에서 골라 주세요.");
@@ -59,7 +62,9 @@ public class PortfolioService {
             throw new BusinessException("매수가가 올바르지 않습니다.");
         if (!isPastOrToday(dto.getBuyDate()))
             throw new BusinessException("매수일은 오늘 이전의 실제 날짜(YYYYMMDD)여야 합니다.");
-        if (portfolioDao.selectByUserId(user.getUserId()).size() >= MAX_ITEMS)
+        // 회원 행을 잠근 뒤 세서, 동시에 여러 번 보내도 상한을 넘지 않는다(가격 알림과 같은 방식).
+        userDao.lockUser(user.getUserId());
+        if (portfolioDao.countByUserId(user.getUserId()) >= MAX_ITEMS)
             throw new BusinessException("보유 종목은 최대 " + MAX_ITEMS + "개까지 등록할 수 있습니다.");
 
         dto.setUserId(user.getUserId());

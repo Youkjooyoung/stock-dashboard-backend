@@ -9,7 +9,5 @@ public class UserSignupRequest {
     private String name;
     private String nickname;
     private String phone;
-    private String address;
-    private String addressDetail;
     private String impUid;
 }

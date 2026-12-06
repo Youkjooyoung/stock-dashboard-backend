@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.stock.dashboard.validation.InputValidator;
 import com.stock.dashboard.dao.ChatDao;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dao.UserDao;
@@ -37,7 +38,6 @@ public class ChatController {
 
     private static final int    HISTORY_LIMIT      = 50;
     private static final int    MAX_CONTENT_LENGTH = 200;
-    private static final String TICKER_PATTERN     = "^[0-9A-Z]{6,12}$";
 
     private final ChatDao               chatDao;
     private final StockDao              stockDao;
@@ -48,7 +48,7 @@ public class ChatController {
 
     @GetMapping("/api/chat/{ticker}")
     public ResponseEntity<List<ChatMessageDto>> getHistory(@PathVariable String ticker) {
-        if (!ticker.matches(TICKER_PATTERN)) {
+        if (!InputValidator.isTicker(ticker)) {
             throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
         }
         return ResponseEntity.ok(chatDao.selectRecentMessages(ticker, HISTORY_LIMIT));
@@ -63,7 +63,7 @@ public class ChatController {
             @DestinationVariable String ticker,
             @Payload Map<String, String> payload,
             Principal principal) {
-        if (principal == null || !ticker.matches(TICKER_PATTERN)) return;
+        if (principal == null || !InputValidator.isTicker(ticker)) return;
 
         // {"content": null} 이면 getOrDefault 도 null 을 돌려줘 NPE 가 났다.
         String content = java.util.Objects.toString(payload.get("content"), "").trim();

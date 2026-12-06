@@ -57,4 +57,25 @@ class AiUsageLimiterTest {
 
         assertThatCode(() -> limiter.acquire("me@test.com")).doesNotThrowAnyException();
     }
+
+    @Test
+    @DisplayName("과금되지 않은 실패(503: 키 없음·API 오류 응답)는 횟수를 돌려주고, 그 밖의 실패(502: 시간 초과 등)는 돌려주지 않는다")
+    void analyzeReleasesOnlyUnbilledFailures() {
+        AiUsageLimiter limiter = new AiUsageLimiter(1, new MovableClock());
+        AiAnalysisService ai = org.mockito.Mockito.mock(AiAnalysisService.class);
+        var controller = new com.stock.dashboard.controller.AiAnalysisController(ai, limiter,
+                org.mockito.Mockito.mock(UserService.class));
+        var body = java.util.Map.of("prompt", "삼성전자 분석");
+
+        org.mockito.Mockito.when(ai.analyze(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new BusinessException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "x"));
+        assertThatThrownBy(() -> controller.analyze("me@test.com", body)).isInstanceOf(BusinessException.class);
+        org.assertj.core.api.Assertions.assertThat(limiter.usage("me@test.com").used()).isZero();
+
+        org.mockito.Mockito.reset(ai);
+        org.mockito.Mockito.when(ai.analyze(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new BusinessException(org.springframework.http.HttpStatus.BAD_GATEWAY, "x"));
+        assertThatThrownBy(() -> controller.analyze("me@test.com", body)).isInstanceOf(BusinessException.class);
+        org.assertj.core.api.Assertions.assertThat(limiter.usage("me@test.com").used()).isEqualTo(1);
+    }
 }

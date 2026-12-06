@@ -8,12 +8,10 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
-import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import com.stock.dashboard.exception.BusinessException;
@@ -55,18 +53,12 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({
-        MissingRequestHeaderException.class,
         MissingServletRequestPartException.class,
         MethodArgumentTypeMismatchException.class,
         HttpMessageNotReadableException.class
     })
     public ResponseEntity<Map<String, String>> handleBadRequest(Exception e) {
         return message(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다.");
-    }
-
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Map<String, String>> handleUploadSize(MaxUploadSizeExceededException e) {
-        return message(HttpStatus.CONTENT_TOO_LARGE, "파일 크기가 너무 큽니다.");
     }
 
     @ExceptionHandler(Exception.class)

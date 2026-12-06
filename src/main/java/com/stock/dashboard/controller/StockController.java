@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 
+import com.stock.dashboard.validation.InputValidator;
 import com.stock.dashboard.dto.StockPriceDto;
 import com.stock.dashboard.exception.BusinessException;
 import com.stock.dashboard.service.StockService;
@@ -25,7 +26,6 @@ public class StockController {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.BASIC_ISO_DATE;
     private static final long MAX_RANGE_DAYS = 3660;
-    private static final String TICKER_PATTERN = "^[0-9A-Z]{6,12}$";
 
     private final StockService stockService;
 
@@ -49,7 +49,7 @@ public class StockController {
     }
 
     private static void validateTicker(String ticker) {
-        if (ticker == null || !ticker.matches(TICKER_PATTERN)) {
+        if (!InputValidator.isTicker(ticker)) {
             throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
         }
     }

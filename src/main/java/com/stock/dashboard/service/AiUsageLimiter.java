@@ -35,6 +35,11 @@ public class AiUsageLimiter {
         return new AiUsageDto(limiter.count(userKey), limiter.max(), 60);
     }
 
+    /** 과금되지 않은 실패(키 없음, API 오류 응답)는 사용 횟수에서 뺀다. */
+    public void release(String userKey) {
+        limiter.release(userKey);
+    }
+
     public void acquire(String userKey) {
         if (!limiter.tryAcquire(userKey)) {
             throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,

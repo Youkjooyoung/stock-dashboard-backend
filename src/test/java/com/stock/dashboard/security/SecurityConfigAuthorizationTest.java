@@ -65,8 +65,17 @@ class SecurityConfigAuthorizationTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("공지 목록(GET)은 로그인 없이 보이고, 관리자 공지 쓰기는 막힌다")
+    void anonymousUserCanReadNoticesOnly() throws Exception {
+        mockMvc.perform(get("/api/notices"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/admin/notices"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void anonymousUserCannotReadOperationalMetrics() throws Exception {
-        mockMvc.perform(get("/actuator/prometheus"))
+        mockMvc.perform(get("/actuator/env"))
                 .andExpect(status().isForbidden());
     }
 
@@ -92,7 +101,7 @@ class SecurityConfigAuthorizationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/stock/collect"))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/actuator/prometheus"))
+        mockMvc.perform(get("/actuator/env"))
                 .andExpect(status().isOk());
     }
 
@@ -107,8 +116,16 @@ class SecurityConfigAuthorizationTest {
         void health() {
         }
 
-        @GetMapping("/actuator/prometheus")
-        void prometheus() {
+        @GetMapping("/api/notices")
+        void notices() {
+        }
+
+        @PostMapping("/api/admin/notices")
+        void writeNotice() {
+        }
+
+        @GetMapping("/actuator/env")
+        void env() {
         }
 
         @PostMapping("/api/stock/prices/{ticker}/collect")

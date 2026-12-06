@@ -12,8 +12,6 @@ public class UserDto {
 	private String name;
 	private String nickname;
 	private String phone;
-	private String address;
-	private String addressDetail;
 	private String role;
 	private String emailVerified;
 	private int loginFailCnt;

@@ -30,6 +30,8 @@
         SELECT USER_ID, PROVIDER, PROVIDER_USER_ID, PROVIDER_EMAIL, CREATED_AT
         FROM USER_SOCIAL
         WHERE PROVIDER = #{provider} AND PROVIDER_EMAIL = #{providerEmail}
+        ORDER BY SOCIAL_ID
+        LIMIT 1
     </select>
 
     <select id="selectByProviderAndUserId" resultType="com.stock.dashboard.dto.UserSocialDto">

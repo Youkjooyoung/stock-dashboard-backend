@@ -40,6 +40,7 @@ import com.stock.dashboard.exception.BusinessException;
 class IdentityServiceTest {
 
     @Mock private CertificationUseDao certificationUseDao;
+    @Mock private org.springframework.transaction.PlatformTransactionManager txManager;
     @Mock private EmailService    emailService;
     @Mock private InputValidator  validator;
     @Mock private JwtUtil         jwtUtil;
@@ -59,7 +60,7 @@ class IdentityServiceTest {
         // getUser() 는 진짜 UserService 로 확인한다(userDao 목을 그대로 쓴다).
         UserService userService = new UserService(validator, stockDao, userDao, userSocialDao, s3Service);
         identityService = new IdentityService(certificationUseDao, emailService, validator, jwtUtil,
-                portoneService, refreshTokenDao, userDao, userService);
+                portoneService, refreshTokenDao, userDao, userService, txManager);
     }
 
     private UserDto activeUser(String email, String rawPassword) {
@@ -85,6 +86,15 @@ class IdentityServiceTest {
         void deleteAccount_noVerifyToken() {
             assertThatThrownBy(() -> identityService.deleteAccount("me@test.com", "", "탈퇴"))
                     .hasMessageContaining("본인인증이 필요합니다");
+        }
+
+        @Test
+        @DisplayName("탈퇴 사유가 500자(컬럼 길이)를 넘으면 DB 오류(500) 대신 안내하고 탈퇴하지 않는다")
+        void deleteAccount_reasonTooLong() {
+            when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("me@test.com");
+            assertThatThrownBy(() -> identityService.deleteAccount("me@test.com", "vt", "가".repeat(501)))
+                    .hasMessageContaining("500자");
+            verify(userDao, never()).softDeleteUser(anyInt(), any());
         }
 
         @Test
@@ -224,11 +234,13 @@ class IdentityServiceTest {
 
         @Test
         @DisplayName("[보안] 본인인증 없이(impUid 없음) 복구할 수 없다")
-        void recover_requiresCertification() {
+        void recover_requiresCertification() throws Exception {
             when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(1000L));
+            // impUid 형식 검사는 PortoneService 가 한다(PortoneServiceTest).
+            when(portoneService.getCertification(null)).thenThrow(new BusinessException("본인인증 정보가 올바르지 않습니다."));
 
             assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", null))
-                    .hasMessageContaining("본인인증 정보가 없습니다");
+                    .hasMessageContaining("본인인증 정보가 올바르지 않습니다");
             verify(userDao, never()).restoreUser(anyInt());
         }
 

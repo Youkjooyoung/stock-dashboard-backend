@@ -3,6 +3,7 @@ package com.stock.dashboard.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -93,6 +94,20 @@ class NoticeInquiryServiceTest {
 
         assertThatThrownBy(() -> service.create(null, "제목", "내용", null, null)).hasMessageContaining("로그인");
         assertThatThrownBy(() -> service.create("me@test.com", "", "내용", null, null)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("문의: 이미지 검사에 걸려 저장되지 않은 문의는 1시간 한도에서 빠진다")
+    void inquiryLimitReleasedOnFailedUpload() {
+        UserDao userDao = mock(UserDao.class);
+        when(userDao.findByEmail("me@test.com")).thenReturn(user(7));
+        AttachmentService attachments = mock(AttachmentService.class);
+        when(attachments.upload(any(), any(), anyInt())).thenThrow(new BusinessException("이미지 형식이 아닙니다."));
+        InquiryService service = new InquiryService(mock(InquiryDao.class), userDao, mock(EmailService.class), mock(ImageDao.class), attachments,
+                Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC));
+
+        for (int i = 0; i <= InquiryService.MAX_PER_HOUR; i++)
+            assertThatThrownBy(() -> service.create("me@test.com", "제목", "내용", null, null)).hasMessageContaining("이미지 형식");
     }
 
     @Test

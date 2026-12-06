@@ -11,7 +11,6 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
 import com.stock.dashboard.security.JwtUtil;
@@ -61,12 +60,9 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         if (claims == null) {
             return;
         }
-        String role = claims.get("role", String.class);
-        List<SimpleGrantedAuthority> authorities = role != null
-                ? List.of(new SimpleGrantedAuthority("ROLE_" + role))
-                : List.of();
+        // 웹소켓에서는 권한(role)을 쓰지 않는다. 보낸 사람 확인에 이메일만 필요하다.
         UsernamePasswordAuthenticationToken user =
-                new UsernamePasswordAuthenticationToken(claims.getSubject(), null, authorities);
+                new UsernamePasswordAuthenticationToken(claims.getSubject(), null, List.of());
         // 토큰 만료 시각을 기억해 두고 메시지마다 확인한다(접속 때 한 번만 보면 로그아웃·만료 뒤에도 연결이 살아 있다).
         user.setDetails(claims.getExpiration());
         accessor.setUser(user);

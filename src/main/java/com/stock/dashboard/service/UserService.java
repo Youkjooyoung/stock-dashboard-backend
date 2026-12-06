@@ -42,7 +42,7 @@ public class UserService {
     }
 
     /** AI 분석에 반영할 투자 성향: SHORT(단기) / LONG(장기) / STABLE(안정형), 없으면 null */
-    public static final java.util.Set<String> INVEST_STYLES = java.util.Set.of("SHORT", "LONG", "STABLE");
+    private static final java.util.Set<String> INVEST_STYLES = java.util.Set.of("SHORT", "LONG", "STABLE");
 
     public String getInvestStyle(String email) {
         return userDao.findInvestStyle(email);
@@ -54,7 +54,9 @@ public class UserService {
         userDao.updateInvestStyle(email, investStyle);
     }
 
+    /** 형식부터 본다. 형식이 틀린 닉네임에 "사용 가능"을 주면 저장할 때서야 400 이 났다. */
     public boolean checkNicknameExists(String nickname) {
+        validator.validateNickname(nickname);
         return userDao.checkNicknameExists(nickname) > 0;
     }
 

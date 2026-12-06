@@ -83,6 +83,11 @@ class PortoneServiceTest {
     void invalidImpUid_rejectedWithoutCall() {
         assertThatThrownBy(() -> portoneService.getCertification("../payments/imp_1"))
                 .isInstanceOf(BusinessException.class);
+        // 가입·복구·본인확인은 impUid 빈 값 검사를 여기에 맡긴다.
+        assertThatThrownBy(() -> portoneService.getCertification(null))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> portoneService.getCertification(" "))
+                .isInstanceOf(BusinessException.class);
         verifyNoInteractions(httpClient);
     }
 }

@@ -1,6 +1,6 @@
 # DB 스키마 (개미레이더)
 
-MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V13(2026-12-06) 기준이다.
+MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V14(2026-12-06) 기준이다.
 
 ## 규칙
 
@@ -197,6 +197,7 @@ erDiagram
 | CHAT_MESSAGE | `IDX_CHAT_MESSAGE_ITEM_CREATED` | 종목 채팅방 최근 메시지 |
 | NOTICE | `IDX_NOTICE_DELETED_PINNED_CREATED` | 공지 목록(고정 글 먼저) |
 | INQUIRY | `IDX_INQUIRY_USER_CREATED`, `IDX_INQUIRY_STATUS_CREATED` | 내 문의 / 관리자 상태 필터 |
+| USER_SOCIAL | `UK_USER_SOCIAL_PROVIDER_USER`, `IDX_USER_SOCIAL_PROVIDER_EMAIL` | 소셜 회원번호로 연동 찾기 / V12 이전 행·연동 소유자 확인 |
 
 ## 변경 이력
 
@@ -211,6 +212,7 @@ erDiagram
 | V11 | 2026-12-01 | STOCK_PRICE 유니크 키(운영은 `sql/V20261201_stock_price_refactor.sql` 로 먼저 수동 적용, V11 은 키가 이미 있으면 남은 옛 인덱스만 정리하고 넘어간다) |
 | V12 | 2026-12-06 | USER_SOCIAL 에 소셜 회원번호(PROVIDER_USER_ID)와 유니크 키 추가. 대체 주소 행은 주소에서 채우고, 나머지는 다음 로그인 때 채운다 |
 | V13 | 2026-12-06 | 문의 카테고리(INQUIRY.CATEGORY, 기존 문의는 ETC), 문의·답변·공지 첨부 이미지(INQUIRY_IMAGE, NOTICE_IMAGE) |
+| V14 | 2026-12-06 | USER_SOCIAL 이메일 유니크 키를 일반 인덱스로(연동은 V12 회원번호로 구분, 이메일은 바뀌거나 다시 쓰일 수 있음) |
 
 ### 운영 적용 순서(V7~V11)
 

@@ -49,16 +49,6 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
-        <dependency>
-            <!-- Boot 4: 지표 수집·Prometheus 내보내기 자동설정이 actuator 에서 분리됐다 -->
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-micrometer-metrics</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-registry-prometheus</artifactId>
-        </dependency>
-
         <!-- DB 구조 변경을 버전 파일(db/migration/V*.sql)로 관리하고 시작할 때 자동 적용 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

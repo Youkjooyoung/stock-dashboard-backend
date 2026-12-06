@@ -112,6 +112,8 @@ class SchemaMapperIntegrationTest {
         Map<String, Object> row = adminDao.selectAllAlerts().stream()
                 .filter(r -> ticker.equals(r.get("ticker"))).findFirst().orElseThrow();
         assertThat(row).containsKeys("alertId", "userId", "email", "stockName", "targetPrice", "alertType", "isTriggered", "createdAt");
+        // LocalDateTime(시간대 없음)이면 화면이 UTC 값을 한국 시각으로 읽어 9시간 어긋났다.
+        assertThat(row.get("createdAt")).isInstanceOf(Date.class);
     }
 
     @Test
@@ -179,6 +181,7 @@ class SchemaMapperIntegrationTest {
         Map<String, Object> row = adminDao.selectAllChats().stream()
                 .filter(r -> ticker.equals(r.get("ticker"))).findFirst().orElseThrow();
         assertThat(row).containsKeys("msgId", "userEmail", "content", "createdAt");
+        assertThat(row.get("createdAt")).isInstanceOf(Date.class);
     }
 
     @Test
@@ -391,5 +394,71 @@ class SchemaMapperIntegrationTest {
         assertThat(refreshTokenDao.findByToken(dto.getToken())).isNull();
         assertThat(refreshTokenDao.findByToken("new-" + dto.getToken())).isNotNull();
         assertThat(refreshTokenDao.findByPrevToken(dto.getToken()).getToken()).isEqualTo("new-" + dto.getToken());
+    }
+
+    @Test
+    @DisplayName("[보안] 포트폴리오·가격 알림은 본인 것만 지워진다")
+    void delete_onlyOwnRows() {
+        int owner = newUser("o");
+        int other = newUser("x");
+        int itemId = newItem("O" + System.nanoTime() % 100000, "소유전자");
+        PortfolioDto pf = new PortfolioDto();
+        pf.setUserId(owner);
+        pf.setItemId(itemId);
+        pf.setQuantity(1);
+        pf.setBuyPrice(1000);
+        pf.setBuyDate("20260105");
+        portfolioDao.insertPortfolio(pf);
+        PriceAlertDto alert = new PriceAlertDto();
+        alert.setUserId(owner);
+        alert.setItemId(itemId);
+        alert.setTargetPrice(5000);
+        alert.setAlertType("ABOVE");
+        alertDao.insertAlert(alert);
+        int portfolioId = portfolioDao.selectByUserId(owner).get(0).getPortfolioId();
+        int alertId = alertDao.selectByUserId(owner).get(0).getAlertId();
+
+        portfolioDao.deletePortfolio(portfolioId, other);
+        assertThat(alertDao.deleteAlert(alertId, other)).isZero();
+        assertThat(portfolioDao.countByUserId(owner)).isEqualTo(1);
+
+        portfolioDao.deletePortfolio(portfolioId, owner);
+        assertThat(alertDao.deleteAlert(alertId, owner)).isEqualTo(1);
+        assertThat(portfolioDao.countByUserId(owner)).isZero();
+    }
+
+    @Test
+    @DisplayName("관심종목 최신 시세는 종목마다 그 종목의 마지막 거래일 값이다(전체 마지막 날에 없는 종목도 빠지지 않는다)")
+    void latestPricesByItemIds_perItemDate() {
+        String a = "LA" + System.nanoTime() % 100000;
+        String b = "LB" + System.nanoTime() % 100000;
+        stockDao.upsertStockItem(price(a, "에이", "KOSPI", "20261201"));
+        stockDao.insertStockPrice(price(a, "에이", "KOSPI", "20261130"));
+        stockDao.insertStockPrice(price(a, "에이", "KOSPI", "20261201"));
+        stockDao.upsertStockItem(price(b, "비", "KOSPI", "20261130"));
+        stockDao.insertStockPrice(price(b, "비", "KOSPI", "20261130"));
+        int idA = jdbc().queryForObject("SELECT ITEM_ID FROM STOCK_ITEM WHERE TICKER = ?", Integer.class, a);
+        int idB = jdbc().queryForObject("SELECT ITEM_ID FROM STOCK_ITEM WHERE TICKER = ?", Integer.class, b);
+
+        List<StockPriceDto> latest = stockDao.selectLatestPricesByItemIds(List.of(idA, idB));
+
+        assertThat(latest).extracting(StockPriceDto::getSrtnCd, StockPriceDto::getBasDt)
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(a, "20261201"),
+                        org.assertj.core.groups.Tuple.tuple(b, "20261130"));
+    }
+
+    @Test
+    @DisplayName("V14: 같은 소셜 이메일을 다른 회원이 연동해도 중복 키 오류가 나지 않고, 이메일 조회는 한 행만 돌려준다")
+    void userSocial_emailNotUnique() {
+        String email = "same-" + UUID.randomUUID() + "@test.com";
+        for (String nick : List.of("e1", "e2")) {
+            UserSocialDto dto = new UserSocialDto();
+            dto.setUserId(newUser(nick));
+            dto.setProvider("KAKAO");
+            dto.setProviderUserId("id-" + UUID.randomUUID());
+            dto.setProviderEmail(email);
+            userSocialDao.insertSocial(dto);
+        }
+        assertThat(userSocialDao.selectByProviderAndEmail("KAKAO", email)).isNotNull();
     }
 }
