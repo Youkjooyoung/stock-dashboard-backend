@@ -127,7 +127,7 @@ class AuthServiceTest {
 
             assertThatThrownBy(() -> authService.login(req, "1.2.3.4"))
                     .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("이메일 또는 비밀번호");
+                    .hasMessage("존재하지 않는 회원입니다.");
         }
 
         @Test
