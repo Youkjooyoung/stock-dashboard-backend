@@ -116,8 +116,9 @@ public class AuthService {
 
         // 없는 이메일은 제한기 키를 만들지 않는다(아무 문자열로 메모리가 늘지 않게).
         UserDto user = userDao.findByEmail(req.getEmail());
+        // 가입 여부는 check-email 과 "비밀번호가 틀렸습니다"로 이미 알 수 있어, 없는 회원은 그대로 알린다.
         if (user == null)
-            throw new BusinessException("이메일 또는 비밀번호가 틀렸습니다.");
+            throw new BusinessException("존재하지 않는 회원입니다.");
         ensureNotLocked(user);
 
         // 비밀번호 비교 전에 시도를 먼저 기록한다. 확인과 기록 사이가 벌어지면 동시 요청이 모두 한도 검사를 통과했다.
