@@ -50,8 +50,8 @@ class MigrationDataIntegrationTest {
             jdbc.execute(sql);
         }
 
-        jdbc.update("INSERT INTO USERS (EMAIL, PASSWORD, NICKNAME, EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN, PASSWORD_RESET_TOKEN, PASSWORD_RESET_EXPIRY, profile_image_url) "
-                + "VALUES ('a@test.com', 'x', '개미', 'N', 'verify-raw', 'reset-raw', NOW() + INTERVAL 1 HOUR, 'https://img')");
+        jdbc.update("INSERT INTO USERS (EMAIL, PASSWORD, NICKNAME, EMAIL_VERIFIED, EMAIL_VERIFY_TOKEN, PASSWORD_RESET_TOKEN, PASSWORD_RESET_EXPIRY, profile_image_url, ADDRESS, ADDRESS_DETAIL) "
+                + "VALUES ('a@test.com', 'x', '개미', 'N', 'verify-raw', 'reset-raw', NOW() + INTERVAL 1 HOUR, 'https://img', '서울', '101호')");
         jdbc.update("INSERT INTO USERS (EMAIL, PASSWORD, NICKNAME, EMAIL_VERIFIED, ROLE) VALUES ('admin', 'x', '관리자', 'Y', 'ADMIN')");
         long userId  = jdbc.queryForObject("SELECT USER_ID FROM USERS WHERE EMAIL = 'a@test.com'", Long.class);
         long adminId = jdbc.queryForObject("SELECT USER_ID FROM USERS WHERE EMAIL = 'admin'", Long.class);
@@ -113,6 +113,8 @@ class MigrationDataIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT PROVIDER_USER_ID FROM USER_SOCIAL WHERE PROVIDER = 'GOOGLE' AND USER_ID = ?", String.class, userId)).isEqualTo("555");
         assertThat(jdbc.queryForObject("SELECT PROVIDER_USER_ID FROM USER_SOCIAL WHERE PROVIDER = 'KAKAO' AND USER_ID = ?", String.class, userId)).isNull();
         assertThat(jdbc.queryForObject("SELECT PROFILE_IMAGE_URL FROM USERS WHERE USER_ID = ?", String.class, userId)).isEqualTo("https://img");
+        // V15: 더 이상 받지 않는 주소는 비운다
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS WHERE ADDRESS IS NOT NULL OR ADDRESS_DETAIL IS NOT NULL", Integer.class)).isZero();
         // 제약: CHECK 가 잘못된 값을 막는다
         assertThatThrownBy(() -> jdbc.update("UPDATE USERS SET ROLE = 'ROOT' WHERE USER_ID = ?", userId))
                 .hasMessageContaining("CK_USERS_ROLE");
