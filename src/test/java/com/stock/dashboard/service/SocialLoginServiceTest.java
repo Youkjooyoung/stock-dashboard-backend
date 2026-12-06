@@ -380,6 +380,25 @@ class SocialLoginServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("카카오·구글 서버에 연결하지 못하면 500 이 아니라 502 와 어느 서비스인지 알려 준다")
+    void providerConnectionFailure_is502() throws Exception {
+        java.net.http.HttpClient http = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        when(http.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class)))
+                .thenThrow(new java.net.ConnectException("refused"));
+        SocialLoginService service = new SocialLoginService(authService, userDao, userService, userSocialDao, http, txManager,
+                identityService, new InputValidator(), jwtUtil, portoneService);
+        for (String f : new String[] { "kakaoClientId", "kakaoClientSecret", "kakaoRedirectUri", "googleClientId", "googleClientSecret", "googleRedirectUri" })
+            org.springframework.test.util.ReflectionTestUtils.setField(service, f, "x");
+
+        assertThatThrownBy(() -> service.kakaoLogin("c"))
+                .hasMessage("카카오 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThatThrownBy(() -> service.googleLogin("c"))
+                .hasMessage("구글 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+
+    @Test
     @DisplayName("code 없이 온 소셜 로그인은 토큰 교환 전에 400 으로 거른다(NPE 로 500 이 나지 않는다)")
     void socialLogin_missingCode_rejected() {
         for (String code : new String[] { null, " " }) {

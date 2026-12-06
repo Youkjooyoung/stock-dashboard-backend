@@ -64,7 +64,7 @@ class GlobalExceptionHandlerTest {
     void unexpectedException_hidesInternals() throws Exception {
         mockMvc.perform(get("/test/npe"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.message").value("서버 오류가 발생했습니다."));
+                .andExpect(jsonPath("$.message").value("서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요."));
     }
 
     @Test
@@ -80,6 +80,6 @@ class GlobalExceptionHandlerTest {
     void missingParameter_isBadRequest() throws Exception {
         mockMvc.perform(get("/test/param"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("필수 값이 없습니다: startDate"));
+                .andExpect(jsonPath("$.message").value("필요한 값이 빠졌어요."));
     }
 }

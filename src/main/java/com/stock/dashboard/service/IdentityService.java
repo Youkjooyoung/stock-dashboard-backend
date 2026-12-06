@@ -208,6 +208,8 @@ public class IdentityService {
         userDao.updateForcePwChange(deletedUser.getUserId(), "Y");
         try {
             emailService.sendTempPasswordEmail(email, tempPassword);
+        } catch (BusinessException e) {
+            throw e; // 메일 서버 장애 안내(502)를 그대로 보낸다
         } catch (Exception e) {
             log.error("[복구] 임시 비밀번호 이메일 발송 실패: {}", e.getMessage(), e);
             throw new BusinessException("임시 비밀번호 이메일 발송에 실패했습니다.");

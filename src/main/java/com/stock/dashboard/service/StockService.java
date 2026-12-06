@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -26,6 +27,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stock.dashboard.dao.StockDao;
 import com.stock.dashboard.dto.StockItemDto;
 import com.stock.dashboard.dto.StockPriceDto;
+import com.stock.dashboard.exception.BusinessException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -239,7 +241,7 @@ public class StockService {
 	// 실패하면 2초, 4초 쉬고 최대 3번까지 다시 시도한다.
 	// 4xx(429 제외: 키 만료·잘못된 요청)는 다시 보내도 같아서 바로 실패하고, 종료 중 인터럽트는 삼키지 않는다.
 	private String sendWithRetry(URI uri) throws Exception {
-		Exception last = new RuntimeException("외부 주식 API 호출에 실패했습니다.");
+		Exception last = new BusinessException(HttpStatus.BAD_GATEWAY, PUBLIC_API_DOWN);
 		for (int attempt = 1; attempt <= MAX_RETRY; attempt++) {
 			HttpRequest request = HttpRequest.newBuilder()
 					.uri(uri)
@@ -252,18 +254,32 @@ public class StockService {
 				if (status >= 200 && status < 300) {
 					return response.body();
 				}
-				last = new IllegalStateException("외부 주식 API가 HTTP " + status + " 응답을 반환했습니다.");
+				last = new BusinessException(HttpStatus.BAD_GATEWAY, status >= 500 || status == 429
+						? PUBLIC_API_DOWN : "공공데이터 서버가 요청을 거절했어요(HTTP " + status + ").");
 				if (status >= 400 && status < 500 && status != 429) throw last;
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				throw e;
 			} catch (java.io.IOException e) {
-				last = e;
+				last = new BusinessException(HttpStatus.BAD_GATEWAY, PUBLIC_API_DOWN);
 			}
 			log.warn("[API] 요청 실패 (시도 {}/{}): {}", attempt, MAX_RETRY, last.getClass().getSimpleName()); // 메시지에 serviceKey 가 든 URL 이 섞일 수 있어 클래스 이름만
 			if (attempt < MAX_RETRY) Thread.sleep(RETRY_DELAY * attempt);
 		}
 		throw last;
+	}
+
+	static final String PUBLIC_API_DOWN = "공공데이터 서버가 응답하지 않아요.";
+
+	/** 공공데이터포털 공통 resultCode 를 관리자가 바로 알아보는 문구로 바꾼다. */
+	static String publicApiError(String resultCode) {
+		return switch (resultCode) {
+			case "22" -> "공공데이터 일일 호출 한도를 넘었어요.";
+			case "20", "30", "31", "32" -> "공공데이터 서비스 키가 등록되지 않았거나 만료됐어요(코드 " + resultCode + ").";
+			case "10", "11", "12" -> "공공데이터 요청 값이 올바르지 않아요(코드 " + resultCode + ").";
+			case "01", "02", "04", "05", "99" -> PUBLIC_API_DOWN;
+			default -> "공공데이터 서버가 오류를 돌려줬어요(코드 " + resultCode + ").";
+		};
 	}
 
 	// 한 종목의 기간 시세 (likeSrtnCd = 종목코드, beginBasDt~endBasDt)
@@ -307,8 +323,10 @@ public class StockService {
 			JsonNode response = mapper.readTree(sendWithRetry(uri)).path("response");
 			// HTTP 200 이어도 header.resultCode 가 "00" 이 아니면 오류다(빈 items 를 휴장일로 오해하지 않게).
 			String resultCode = response.path("header").path("resultCode").asText("");
-			if (!resultCode.isEmpty() && !"00".equals(resultCode))
-				throw new IllegalStateException("외부 주식 API 오류 resultCode=" + resultCode + " " + response.path("header").path("resultMsg").asText(""));
+			if (!resultCode.isEmpty() && !"00".equals(resultCode)) {
+				log.warn("[API] 공공데이터 오류 resultCode={}", resultCode);
+				throw new BusinessException(HttpStatus.BAD_GATEWAY, publicApiError(resultCode));
+			}
 			JsonNode body = response.path("body");
 			JsonNode items = body.path("items").path("item");
 

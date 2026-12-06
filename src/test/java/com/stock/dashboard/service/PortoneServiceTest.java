@@ -49,6 +49,22 @@ class PortoneServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("PortOne 연결 실패·JSON 이 아닌 응답은 500 이 아니라 502 와 안내 문구")
+    void connectionFailure_is502() throws Exception {
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new java.net.ConnectException("refused"));
+        assertThatThrownBy(() -> portoneService.getCertification("imp_123456789012"))
+                .hasMessage("본인인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY);
+
+        org.mockito.Mockito.reset(httpClient);
+        stub(response(502, "<html>Bad Gateway</html>"));
+        assertThatThrownBy(() -> portoneService.getCertification("imp_123456789012"))
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY);
+    }
+
+    @Test
     @DisplayName("완료된 인증이면 이름·전화번호를 돌려준다")
     void certified_returnsIdentity() throws Exception {
         stub(response(200, "{\"code\":0,\"response\":{\"certified\":true,\"name\":\"홍길동\","

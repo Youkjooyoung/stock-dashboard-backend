@@ -31,7 +31,7 @@ class NewsServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    @DisplayName("429 응답 뒤 다음 호출은 빈 캐시가 아니라 네이버를 다시 불러 결과를 받는다")
+    @DisplayName("네이버가 실패하고 저장된 결과도 없으면 빈 목록이 아니라 503, 다음 호출은 네이버를 다시 불러 결과를 받는다")
     void errorResponseIsNotCached() throws Exception {
         HttpClient httpClient = mock(HttpClient.class);
         NewsService service = new NewsService(httpClient);
@@ -43,7 +43,10 @@ class NewsServiceTest {
                 "{\"items\":[{\"title\":\"t\",\"link\":\"https://n.test/1\",\"description\":\"d\",\"pubDate\":\"p\"}]}");
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(limited, ok);
 
-        assertThat(service.getStockNews("삼성전자", 5, "1.1.1.1")).isEmpty();
+        assertThatThrownBy(() -> service.getStockNews("삼성전자", 5, "1.1.1.1"))
+                .hasMessage("뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .extracting(e -> ((BusinessException) e).getStatus())
+                .isEqualTo(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(service.getStockNews("삼성전자", 5, "1.1.1.1")).hasSize(1);
     }
 

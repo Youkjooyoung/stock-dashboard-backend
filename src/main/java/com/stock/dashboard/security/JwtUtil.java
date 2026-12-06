@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -99,6 +100,19 @@ public class JwtUtil {
 			return parse(token, accessKey, TYPE_ACCESS);
 		} catch (JwtException | IllegalArgumentException e) {
 			return null;
+		}
+	}
+
+	/** 서명은 맞고 만료만 된 액세스 토큰인지. 401 응답에서 "로그인 필요"와 "로그인 만료" 문구를 고르는 데만 쓴다. */
+	public boolean isExpiredAccess(String token) {
+		try {
+			parse(token, accessKey, TYPE_ACCESS);
+			return false;
+		} catch (ExpiredJwtException e) {
+			// 서명 검사 뒤에 만료를 보므로 여기까지 왔으면 우리 키로 서명된 토큰이다.
+			return TYPE_ACCESS.equals(e.getClaims().get(TYPE_CLAIM, String.class));
+		} catch (JwtException | IllegalArgumentException e) {
+			return false;
 		}
 	}
 

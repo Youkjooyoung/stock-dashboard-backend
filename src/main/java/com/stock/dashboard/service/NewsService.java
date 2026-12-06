@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -79,9 +80,10 @@ public class NewsService {
         try {
             items = fetchNews(query, safeDisplay);
         } catch (Exception e) {
-            // 뉴스는 부가 정보라 네이버 연결 실패·시간 초과도 500 대신 저장된 결과나 빈 목록으로 응답한다.
+            // 네이버 연결 실패·시간 초과면 저장된 결과로 응답한다. 저장된 결과도 없으면 빈 목록(뉴스 없음)으로 오해하지 않게 503 으로 알린다.
             log.warn("[뉴스] 네이버 검색 호출 실패: {}", e.getMessage());
-            return cached != null ? cached.items() : List.of();
+            if (cached != null) return cached.items();
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
         }
         cache.put(key, new Cached(Instant.now(), items));
         return items;

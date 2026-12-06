@@ -65,7 +65,10 @@ class StockServiceCollectTest {
     void errorResultCode_isFailure() throws Exception {
         answer(uri -> response(200, "{\"response\":{\"header\":{\"resultCode\":\"30\",\"resultMsg\":\"SERVICE KEY IS NOT REGISTERED\"},\"body\":{\"items\":\"\"}}}"));
 
-        assertThatThrownBy(() -> service.saveStockPrices("20261204")).hasMessageContaining("resultCode=30");
+        assertThatThrownBy(() -> service.saveStockPrices("20261204"))
+                .hasMessage("공공데이터 서비스 키가 등록되지 않았거나 만료됐어요(코드 30).")
+                .extracting(e -> ((com.stock.dashboard.exception.BusinessException) e).getStatus())
+                .isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY);
     }
 
     @Test

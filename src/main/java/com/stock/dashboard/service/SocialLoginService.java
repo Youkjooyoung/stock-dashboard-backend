@@ -1,5 +1,6 @@
 package com.stock.dashboard.service;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -158,8 +159,12 @@ public class SocialLoginService {
         String tokenBody = formBody(Map.of(
             "grant_type", "authorization_code", "client_id", kakaoClientId,
             "client_secret", kakaoClientSecret, "redirect_uri", redirectUri, "code", code));
-        String kakaoToken = fetchAccessToken("https://kauth.kakao.com/oauth/token", tokenBody);
-        return fetchUserInfo("https://kapi.kakao.com/v2/user/me", kakaoToken);
+        try {
+            String kakaoToken = fetchAccessToken("카카오", "https://kauth.kakao.com/oauth/token", tokenBody);
+            return fetchUserInfo("카카오", "https://kapi.kakao.com/v2/user/me", kakaoToken);
+        } catch (IOException e) {
+            throw providerDown("카카오", e);
+        }
     }
 
     private JsonNode fetchGoogleUser(String code, String redirectUri) throws Exception {
@@ -167,8 +172,12 @@ public class SocialLoginService {
         String tokenBody = formBody(Map.of(
             "grant_type", "authorization_code", "client_id", googleClientId,
             "client_secret", googleClientSecret, "redirect_uri", redirectUri, "code", code));
-        String googleToken = fetchAccessToken("https://oauth2.googleapis.com/token", tokenBody);
-        return fetchUserInfo("https://www.googleapis.com/oauth2/v2/userinfo", googleToken);
+        try {
+            String googleToken = fetchAccessToken("구글", "https://oauth2.googleapis.com/token", tokenBody);
+            return fetchUserInfo("구글", "https://www.googleapis.com/oauth2/v2/userinfo", googleToken);
+        } catch (IOException e) {
+            throw providerDown("구글", e);
+        }
     }
 
     /**
@@ -193,7 +202,13 @@ public class SocialLoginService {
         return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
     }
 
-    private String fetchAccessToken(String url, String body) throws Exception {
+    // 연결 실패·시간 초과·JSON 이 아닌 응답(IOException)은 500 이 아니라 502 로, 원인은 클래스 이름만 로그에 남긴다.
+    private static BusinessException providerDown(String label, IOException e) {
+        log.warn("[소셜로그인] {} 호출 실패: {}", label, e.getClass().getSimpleName());
+        return new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+
+    private String fetchAccessToken(String label, String url, String body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(HttpClientConfig.REQUEST_TIMEOUT)
@@ -205,12 +220,12 @@ public class SocialLoginService {
         JsonNode node = objectMapper.readTree(res.body());
         if (!node.has("access_token")) {
             log.warn("[소셜로그인] 토큰 교환 실패: url={}, status={}", url, res.statusCode());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "소셜 로그인 서버 응답을 확인할 수 없습니다.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인을 확인하지 못했어요. 다시 로그인해 주세요.");
         }
         return node.get("access_token").asText();
     }
 
-    private JsonNode fetchUserInfo(String url, String accessToken) throws Exception {
+    private JsonNode fetchUserInfo(String label, String url, String accessToken) throws Exception {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .timeout(HttpClientConfig.REQUEST_TIMEOUT)
@@ -219,7 +234,7 @@ public class SocialLoginService {
         HttpResponse<String> res = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         if (res.statusCode() != 200) {
             log.warn("[소셜로그인] 사용자 정보 조회 실패: url={}, status={}", url, res.statusCode());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "소셜 로그인 서버 응답을 확인할 수 없습니다.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
         }
         return objectMapper.readTree(res.body());
     }

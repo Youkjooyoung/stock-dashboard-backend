@@ -1,5 +1,6 @@
 package com.stock.dashboard.service;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -31,6 +32,8 @@ public class PortoneService {
     private final HttpClient   httpClient;
     private final ObjectMapper mapper = new ObjectMapper();
 
+    static final String SERVER_DOWN = "본인인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+
     @Value("${portone.api.key}")
     private String apiKey;
 
@@ -46,7 +49,16 @@ public class PortoneService {
         if (impUid == null || !IMP_UID_PATTERN.matcher(impUid).matches()) {
             throw new BusinessException("본인인증 정보가 올바르지 않습니다.");
         }
+        // 연결 실패·시간 초과·JSON 이 아닌 응답은 500 이 아니라 502 로, 원인(클래스 이름)은 로그에 남긴다.
+        try {
+            return fetchCertification(impUid);
+        } catch (IOException e) {
+            log.error("[본인인증] PortOne 호출 실패: {}", e.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, SERVER_DOWN);
+        }
+    }
 
+    private Map<String, String> fetchCertification(String impUid) throws IOException, InterruptedException {
         HttpResponse<String> response = httpClient.send(
             HttpRequest.newBuilder()
                 .uri(URI.create(BASE_URL + "/certifications/" + impUid))
@@ -75,7 +87,7 @@ public class PortoneService {
         return Map.of("name", name, "phone", phone, "birth", body.path("birthday").asText(""));
     }
 
-    private String getAccessToken() throws Exception {
+    private String getAccessToken() throws IOException, InterruptedException {
         String requestBody = mapper.writeValueAsString(
             Map.of("imp_key", apiKey, "imp_secret", apiSecret)
         );
@@ -93,7 +105,7 @@ public class PortoneService {
         String token = mapper.readTree(response.body()).path("response").path("access_token").asText("");
         if (response.statusCode() != 200 || token.isBlank()) {
             log.error("[본인인증] PortOne 토큰 발급 실패: status={}", response.statusCode());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "본인인증 서버에 연결할 수 없습니다.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, SERVER_DOWN);
         }
         return token;
     }

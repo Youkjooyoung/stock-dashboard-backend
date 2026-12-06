@@ -94,7 +94,7 @@ public class AuthService {
             } catch (RuntimeException e) {
                 throw e;
             } catch (Exception e) {
-                throw new IllegalStateException("인증 메일 발송 실패", e);
+                throw new BusinessException(HttpStatus.BAD_GATEWAY, EmailService.SEND_FAILED);
             }
         });
     }

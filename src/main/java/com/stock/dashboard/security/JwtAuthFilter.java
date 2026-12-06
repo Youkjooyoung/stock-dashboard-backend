@@ -26,6 +26,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
+    /** 토큰이 있었지만 쓸 수 없을 때 이유("expired" 또는 "invalid"). SecurityConfig 의 401 응답이 문구를 고르는 데 쓴다. */
+    public static final String TOKEN_ERROR_ATTR = "jwtTokenError";
+
     private final JwtUtil jwtUtil;
     private final UserDao userDao;
 
@@ -56,6 +59,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken auth =
                     new UsernamePasswordAuthenticationToken(email, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(auth);
+            } else {
+                request.setAttribute(TOKEN_ERROR_ATTR, jwtUtil.isExpiredAccess(token) ? "expired" : "invalid");
             }
         }
         filterChain.doFilter(request, response);
