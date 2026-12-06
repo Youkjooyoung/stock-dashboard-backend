@@ -80,7 +80,7 @@ class EmailServiceTest {
         service.sendVerificationEmail("me@test.com", "tok123");
         JsonNode json = sent();
         assertCommonFields(json, BASE + "/verify-email?token=tok123");
-        assertThat(json.path("subject").asText()).isEqualTo("[개미레이더] 이메일 인증을 완료해 주세요");
+        assertThat(json.path("subject").asText()).isEqualTo("[개미레이더] 이메일 인증을 완료해 주십시오");
         assertThat(json.path("html").asText()).contains("me@test.com", "24시간");
     }
 
@@ -97,7 +97,7 @@ class EmailServiceTest {
         service.sendTempPasswordEmail("me@test.com", "Ab1!<x>");
         JsonNode json = sent();
         assertCommonFields(json, BASE + "/login");
-        assertThat(json.path("html").asText()).contains("Ab1!&lt;x&gt;", "#D93025", "로그인한 뒤 바로 비밀번호를 바꿔 주세요.");
+        assertThat(json.path("html").asText()).contains("Ab1!&lt;x&gt;", "#D93025", "로그인한 뒤 바로 비밀번호를 바꿔 주십시오.");
         assertThat(json.path("text").asText()).contains("Ab1!<x>");
     }
 
@@ -128,7 +128,7 @@ class EmailServiceTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new java.net.http.HttpTimeoutException("timeout"));
         assertThatThrownBy(() -> service.sendVerificationEmail("me@test.com", "t"))
-                .hasMessage("메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .hasMessage("메일을 보내지 못했습니다. 잠시 후 다시 시도해 주십시오.")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY);
     }
 

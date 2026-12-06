@@ -108,19 +108,19 @@ public class SocialLoginService {
         // 복구 기간이 지났으면 복구 안내 대신 만료를 알린다(복구 화면으로 보내도 "기간 만료"로 막혔다).
         if (user.getDeletedAt() != null && !IdentityService.isWithinRecoveryPeriod(user))
             throw new BusinessException(HttpStatus.FORBIDDEN,
-                    "복구 기간(2주)이 지난 탈퇴 계정이에요. 개인정보 파기(매일 새벽 4시)가 끝나면 다시 가입할 수 있어요.");
+                    "복구 기간(2주)이 지난 탈퇴 계정입니다. 개인정보 파기(매일 새벽 4시)가 끝나면 다시 가입할 수 있습니다.");
         if (user.getDeletedAt() != null)
             throw new BusinessException(HttpStatus.FORBIDDEN,
-                    "탈퇴 처리된 계정이에요. 회원가입 화면에서 " + user.getEmail() + " 으로 본인인증한 뒤 계정을 복구해 주세요.");
+                    "탈퇴 처리된 계정입니다. 회원가입 화면에서 " + user.getEmail() + " 으로 본인인증한 뒤 계정을 복구해 주십시오.");
         if ("ADMIN".equals(user.getRole()))
-            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 로그인을 쓸 수 없어요.");
+            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 로그인을 쓸 수 없습니다.");
         authService.ensureNotLocked(user);
     }
 
     /** 소셜 연동을 시작해도 되는 계정인지 확인한다. 관리자 계정은 소셜 로그인으로 들어오지 못하게 연동을 막는다. */
     public void checkLinkAllowed(String email) {
         if ("ADMIN".equals(userService.getUser(email).getRole()))
-            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 계정을 연동할 수 없어요.");
+            throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 계정을 연동할 수 없습니다.");
     }
 
     /** 로그인한 사용자(email)에게 소셜 계정을 연결한다. email 은 서버가 발급한 state 에서 꺼낸 값이다. */
@@ -130,7 +130,7 @@ public class SocialLoginService {
         JsonNode info = switch (provider) {
             case "GOOGLE" -> fetchGoogleUser(code, linkRedirectUri);
             case "KAKAO"  -> fetchKakaoUser(code, linkRedirectUri);
-            default -> throw new BusinessException("지원하지 않는 소셜 서비스예요.");
+            default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
         };
         String providerEmail = "GOOGLE".equals(provider) ? googleEmail(info) : kakaoEmail(info);
         String providerUserId = info.path("id").asText();
@@ -142,7 +142,7 @@ public class SocialLoginService {
         UserSocialDto owner = userSocialDao.selectByProviderAndUserId(provider, providerUserId);
         if (owner == null) owner = userSocialDao.selectByProviderAndEmail(provider, providerEmail);
         if (owner != null && owner.getUserId() != user.getUserId()) {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 다른 계정에 연동된 소셜 계정이에요.");
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 다른 계정에 연동된 소셜 계정입니다.");
         }
 
         UserSocialDto dto = new UserSocialDto();
@@ -186,7 +186,7 @@ public class SocialLoginService {
      */
     private String kakaoEmail(JsonNode info) {
         String id = info.path("id").asText("");
-        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "카카오 사용자 정보를 확인하지 못했어요. 다시 로그인해 주세요.");
+        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "카카오 사용자 정보를 확인하지 못했습니다. 다시 로그인해 주십시오.");
         JsonNode account = info.path("kakao_account");
         String email = account.path("email").asText("");
         boolean verified = account.path("is_email_verified").asBoolean(false)
@@ -196,7 +196,7 @@ public class SocialLoginService {
 
     private String googleEmail(JsonNode info) {
         String id = info.path("id").asText("");
-        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "구글 사용자 정보를 확인하지 못했어요. 다시 로그인해 주세요.");
+        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "구글 사용자 정보를 확인하지 못했습니다. 다시 로그인해 주십시오.");
         String email = info.path("email").asText("");
         boolean verified = info.path("verified_email").asBoolean(false);
         return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
@@ -205,7 +205,7 @@ public class SocialLoginService {
     // 연결 실패·시간 초과·JSON 이 아닌 응답(IOException)은 500 이 아니라 502 로, 원인은 클래스 이름만 로그에 남긴다.
     private static BusinessException providerDown(String label, IOException e) {
         log.warn("[소셜로그인] {} 호출 실패: {}", label, e.getClass().getSimpleName());
-        return new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주십시오.");
     }
 
     private String fetchAccessToken(String label, String url, String body) throws Exception {
@@ -220,7 +220,7 @@ public class SocialLoginService {
         JsonNode node = objectMapper.readTree(res.body());
         if (!node.has("access_token")) {
             log.warn("[소셜로그인] 토큰 교환 실패: url={}, status={}", url, res.statusCode());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인을 확인하지 못했어요. 다시 로그인해 주세요.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인을 확인하지 못했습니다. 다시 로그인해 주십시오.");
         }
         return node.get("access_token").asText();
     }
@@ -234,7 +234,7 @@ public class SocialLoginService {
         HttpResponse<String> res = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         if (res.statusCode() != 200) {
             log.warn("[소셜로그인] 사용자 정보 조회 실패: url={}, status={}", url, res.statusCode());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, label + " 로그인 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주십시오.");
         }
         return objectMapper.readTree(res.body());
     }
@@ -254,7 +254,7 @@ public class SocialLoginService {
     // 소셜 서버 호출은 이 앞에서 끝나므로, 트랜잭션이 외부 응답을 기다리며 DB 연결을 잡지 않는다.
     // 로그인 없이 부르는 교환 API 라, code 없이 오면 Map.of 의 NPE 로 500 과 스택 로그가 남았다.
     private static void requireCode(String code) {
-        if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없어요. 다시 시도해 주세요.");
+        if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없습니다. 다시 시도해 주십시오.");
     }
 
     private Map<String, Object> processSocialLogin(String provider, String email, String providerUserId, String nickname) {
@@ -276,7 +276,7 @@ public class SocialLoginService {
         // 남이 이 이메일로 먼저 가입해 둔 미인증 계정에 연동되지 않게 한다(계정 선점).
         // 이메일 가입은 본인인증 때문에 NAME 이 있고, 예전 소셜 가입은 NAME 없이 'N' 으로 만들어졌으므로 기존 소셜 회원은 막지 않는다.
         if (!"Y".equals(user.getEmailVerified()) && user.getName() != null && !user.getName().isBlank())
-            throw new BusinessException(HttpStatus.FORBIDDEN, "이메일 인증을 먼저 마친 뒤 소셜 로그인을 이용해 주세요.");
+            throw new BusinessException(HttpStatus.FORBIDDEN, "이메일 인증을 먼저 마친 뒤 소셜 로그인을 이용해 주십시오.");
 
         // 같은 서비스의 다른 소셜 계정이 이미 연동돼 있으면 건너뛴다.
         if (userSocialDao.checkSocialLink(user.getUserId(), provider) == 0)
@@ -293,7 +293,7 @@ public class SocialLoginService {
     public Map<String, Object> socialSignup(String signupToken, String impUid, String nickname) throws Exception {
         Claims claims = jwtUtil.parseSocialSignup(signupToken);
         if (claims == null)
-            throw new BusinessException(HttpStatus.GONE, "가입 시간이 지났어요. 소셜 로그인을 다시 해 주세요.");
+            throw new BusinessException(HttpStatus.GONE, "가입 시간이 지났습니다. 소셜 로그인을 다시 해 주십시오.");
         validator.validateNickname(nickname);
 
         Map<String, String> cert = portoneService.getCertification(impUid);
@@ -317,9 +317,9 @@ public class SocialLoginService {
             // 가입 토큰은 10분 동안 여러 번 쓸 수 있다. 두 번 누르거나 그사이 같은 이메일로 가입했으면 만들지 않는다.
             if (userSocialDao.selectByProviderAndUserId(provider, providerUserId) != null
                     || userDao.findByEmailIncludeDeleted(email) != null)
-                throw new BusinessException(HttpStatus.CONFLICT, "이미 가입된 계정이에요. 소셜 로그인을 다시 해 주세요.");
+                throw new BusinessException(HttpStatus.CONFLICT, "이미 가입된 계정입니다. 소셜 로그인을 다시 해 주십시오.");
             if (userDao.checkNicknameExists(nickname) > 0)
-                throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요.");
+                throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
 
             // 소셜 회원은 비밀번호로 로그인하지 않는다. 그래도 컬럼이 비지 않도록 추측할 수 없는 값을 넣는다(UUID v4 는 SecureRandom).
             UserDto newUser = new UserDto();

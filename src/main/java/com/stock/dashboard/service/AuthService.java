@@ -66,16 +66,16 @@ public class AuthService {
         // 탈퇴한 회원의 이메일도 파기(14일 뒤) 전까지 USERS 에 남아 있다. 저장 단계 키 중복으로 실패하면 쓴 본인인증만 날아갔다.
         UserDto existing = userDao.findByEmailIncludeDeleted(req.getEmail());
         if (existing != null && existing.getDeletedAt() != null)
-            throw new BusinessException("탈퇴 처리 중인 이메일이에요. 탈퇴 14일 안이면 계정 복구를 이용해 주세요.");
+            throw new BusinessException("탈퇴 처리 중인 이메일입니다. 탈퇴 14일 안이면 계정 복구를 이용해 주십시오.");
         if (existing != null)
-            throw new BusinessException("이미 사용 중인 이메일이에요.");
+            throw new BusinessException("이미 사용 중인 이메일입니다.");
 
         Map<String, String> certData = portoneService.getCertification(req.getImpUid());
         IdentityService.requireSignupAge(certData.get("birth"));
         // 이름·전화번호는 사용자가 보낸 값이 아니라 본인인증 결과와 같아야 한다.
         if (!certData.get("name").equals(req.getName())
                 || !IdentityService.normalizePhone(certData.get("phone")).equals(IdentityService.normalizePhone(req.getPhone())))
-            throw new BusinessException("본인인증 정보와 입력한 이름 또는 휴대폰 번호가 달라요.");
+            throw new BusinessException("본인인증 정보와 입력한 이름 또는 휴대폰 번호가 다릅니다.");
 
         UserDto dto = new UserDto();
         dto.setEmail(req.getEmail());
@@ -117,7 +117,7 @@ public class AuthService {
         // 없는 이메일은 제한기 키를 만들지 않는다(아무 문자열로 메모리가 늘지 않게).
         UserDto user = userDao.findByEmail(req.getEmail());
         if (user == null)
-            throw new BusinessException("이메일 또는 비밀번호가 틀렸어요.");
+            throw new BusinessException("이메일 또는 비밀번호가 틀렸습니다.");
         ensureNotLocked(user);
 
         // 비밀번호 비교 전에 시도를 먼저 기록한다. 확인과 기록 사이가 벌어지면 동시 요청이 모두 한도 검사를 통과했다.
@@ -128,12 +128,12 @@ public class AuthService {
             userDao.updateLoginFail(req.getEmail());
             int remaining = MAX_LOGIN_FAILURES - loginFailLimiter.count(throttleKey);
             if (remaining <= 0) throw ipThrottled(throttleKey);
-            throw new BusinessException("비밀번호가 틀렸어요. 남은 시도: " + remaining + "회");
+            throw new BusinessException("비밀번호가 틀렸습니다. 남은 시도: " + remaining + "회");
         }
         loginFailLimiter.release(throttleKey);
         // 비밀번호가 맞은 뒤에만 알려 준다(비밀번호를 몰라도 가입 여부를 알 수 있던 문제).
         if (!"Y".equals(user.getEmailVerified()))
-            throw new BusinessException("이메일 인증이 필요해요.");
+            throw new BusinessException("이메일 인증이 필요합니다.");
 
         userDao.resetLoginFail(req.getEmail());
         Map<String, String> tokens = issueTokens(user);
@@ -150,8 +150,8 @@ public class AuthService {
      */
     // 같은 IP·같은 계정의 비밀번호 로그인만 막힌다. 소셜 로그인은 비밀번호 추측이 아니라 막지 않는다(막으면 남이 일부러 틀려 내 로그인을 모두 막을 수 있다).
     private BusinessException ipThrottled(String throttleKey) {
-        return new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "이 기기에서 비밀번호를 여러 번 틀려 비밀번호 로그인이 제한됐어요. "
-                + minutesLeft(loginFailLimiter.retryAfter(throttleKey)) + "분 뒤 다시 시도하거나, 소셜 로그인 또는 비밀번호 찾기를 이용해 주세요.");
+        return new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "이 기기에서 비밀번호를 여러 번 틀려 비밀번호 로그인이 제한되었습니다. "
+                + minutesLeft(loginFailLimiter.retryAfter(throttleKey)) + "분 뒤 다시 시도하거나, 소셜 로그인 또는 비밀번호 찾기를 이용해 주십시오.");
     }
 
     private static long minutesLeft(Duration d) {
@@ -162,10 +162,10 @@ public class AuthService {
         if (!"Y".equals(user.getAccountLocked())) return;
         Date until = user.getLockedUntil();
         if (until == null)
-            throw new BusinessException(HttpStatus.FORBIDDEN, "계정이 잠겼어요. 관리자에게 문의해 주세요.");
+            throw new BusinessException(HttpStatus.FORBIDDEN, "계정이 잠겼습니다. 관리자에게 문의해 주십시오.");
         if (new Date().before(until))
             throw new BusinessException(HttpStatus.FORBIDDEN,
-                    "로그인 실패가 많아 계정이 잠겼어요. " + minutesLeft(Duration.ofMillis(until.getTime() - System.currentTimeMillis())) + "분 뒤 다시 시도해 주세요.");
+                    "로그인 실패가 많아 계정이 잠겼습니다. " + minutesLeft(Duration.ofMillis(until.getTime() - System.currentTimeMillis())) + "분 뒤 다시 시도해 주십시오.");
         userDao.resetLoginFail(user.getEmail());
         user.setAccountLocked("N");
         user.setLockedUntil(null);
@@ -181,10 +181,10 @@ public class AuthService {
     public Map<String, String> refresh(String refreshToken) {
         String email = jwtUtil.getEmailFromRefresh(refreshToken);
         if (email == null)
-            throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인 정보가 올바르지 않아요. 다시 로그인해 주세요.");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인 정보가 올바르지 않습니다. 다시 로그인해 주십시오.");
         UserDto user = userDao.findByEmail(email);
         if (user == null)
-            throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인 정보가 만료됐어요. 다시 로그인해 주세요.");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인 정보가 만료되었습니다. 다시 로그인해 주십시오.");
         String accessToken = jwtUtil.generateAccessToken(user.getEmail(), user.getRole());
 
         RefreshTokenDto current = refreshTokenDao.findByToken(refreshToken);
@@ -204,7 +204,7 @@ public class AuthService {
             refreshTokenDao.deleteByUserId(user.getUserId());
             log.warn("[토큰] 교체된 리프레시 토큰 재사용 감지, 로그인 모두 해제: userId={}", user.getUserId());
         }
-        throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인 정보가 만료됐어요. 다시 로그인해 주세요.");
+        throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인 정보가 만료되었습니다. 다시 로그인해 주십시오.");
     }
 
     public void logout(String refreshToken) {
@@ -237,9 +237,9 @@ public class AuthService {
         validator.validatePassword(newPassword);
 
         UserTokenDto found = userTokenService.find(UserTokenService.PASSWORD_RESET, token);
-        if (found == null) throw new BusinessException("올바르지 않은 링크예요.");
+        if (found == null) throw new BusinessException("올바르지 않은 링크입니다.");
         if (new Date().after(found.getExpiresAt()))
-            throw new BusinessException("만료된 링크예요. 다시 요청해 주세요.");
+            throw new BusinessException("만료된 링크입니다. 다시 요청해 주십시오.");
 
         UserDto user = new UserDto();
         user.setUserId(found.getUserId());

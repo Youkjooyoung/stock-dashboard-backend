@@ -32,7 +32,7 @@ public class CollectMonitorService {
     private final StockDao stockDao;
 
     public List<CollectGapDto> gaps(int days) {
-        if (days < 7 || days > 90) throw new BusinessException("기간은 7~90일로 지정해 주세요.");
+        if (days < 7 || days > 90) throw new BusinessException("기간은 7~90일로 지정해 주십시오.");
         Map<String, Long> counts = new HashMap<>();
         for (Map<String, Object> row : stockDao.countPricesByDate(days)) {
             counts.put(String.valueOf(row.get("basDt")), ((Number) row.get("cnt")).longValue());

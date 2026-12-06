@@ -63,7 +63,7 @@ public class NewsService {
 
     public List<NewsDto> getStockNews(String query, int display, String clientIp) throws Exception {
         if (query == null || query.isBlank() || query.length() > MAX_QUERY_LENGTH)
-            throw new BusinessException("검색어는 1~" + MAX_QUERY_LENGTH + "자로 입력해 주세요.");
+            throw new BusinessException("검색어는 1~" + MAX_QUERY_LENGTH + "자로 입력해 주십시오.");
         int safeDisplay = Math.max(1, Math.min(display, MAX_DISPLAY));
         String key = query + "|" + safeDisplay;
         Cached cached = cache.get(key);
@@ -83,7 +83,7 @@ public class NewsService {
             // 네이버 연결 실패·시간 초과면 저장된 결과로 응답한다. 저장된 결과도 없으면 빈 목록(뉴스 없음)으로 오해하지 않게 503 으로 알린다.
             log.warn("[뉴스] 네이버 검색 호출 실패: {}", e.getMessage());
             if (cached != null) return cached.items();
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "뉴스를 불러오지 못했습니다. 잠시 후 다시 시도해 주십시오.");
         }
         cache.put(key, new Cached(Instant.now(), items));
         return items;

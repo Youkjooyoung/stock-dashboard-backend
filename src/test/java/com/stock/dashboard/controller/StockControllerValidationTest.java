@@ -37,7 +37,7 @@ class StockControllerValidationTest {
         mockMvc.perform(post("/api/stock/collect")
                         .param("basDt", "20260230"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("날짜는 YYYYMMDD 형식의 실제 날짜로 입력해 주세요."));
+                .andExpect(jsonPath("$.message").value("날짜는 YYYYMMDD 형식의 실제 날짜로 입력해 주십시오."));
 
         verifyNoInteractions(stockService);
     }
@@ -48,7 +48,7 @@ class StockControllerValidationTest {
                         .param("startDate", "20260824")
                         .param("endDate", "20260801"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("시작일은 종료일보다 늦을 수 없어요."));
+                .andExpect(jsonPath("$.message").value("시작일은 종료일보다 늦을 수 없습니다."));
 
         verifyNoInteractions(stockService);
     }
@@ -57,7 +57,7 @@ class StockControllerValidationTest {
     void rejectsInvalidTicker() throws Exception {
         mockMvc.perform(get("/api/stock/prices/not-valid"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("종목코드 형식이 올바르지 않아요."));
+                .andExpect(jsonPath("$.message").value("종목코드 형식이 올바르지 않습니다."));
 
         verifyNoInteractions(stockService);
     }

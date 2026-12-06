@@ -38,7 +38,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/test/business")
         String business() {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요.");
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
         }
 
         @GetMapping("/test/param")
@@ -64,7 +64,7 @@ class GlobalExceptionHandlerTest {
     void unexpectedException_hidesInternals() throws Exception {
         mockMvc.perform(get("/test/npe"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.message").value("서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요."));
+                .andExpect(jsonPath("$.message").value("서버에 문제가 생겼습니다. 잠시 후 다시 시도해 주십시오."));
     }
 
     @Test
@@ -72,7 +72,7 @@ class GlobalExceptionHandlerTest {
     void businessException_keepsMessage() throws Exception {
         mockMvc.perform(get("/test/business"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("이미 사용 중인 닉네임이에요."));
+                .andExpect(jsonPath("$.message").value("이미 사용 중인 닉네임입니다."));
     }
 
     @Test
@@ -80,6 +80,6 @@ class GlobalExceptionHandlerTest {
     void missingParameter_isBadRequest() throws Exception {
         mockMvc.perform(get("/test/param"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("필요한 값이 빠졌어요."));
+                .andExpect(jsonPath("$.message").value("필요한 값이 빠졌습니다."));
     }
 }

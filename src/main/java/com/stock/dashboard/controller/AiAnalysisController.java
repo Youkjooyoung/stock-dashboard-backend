@@ -38,10 +38,10 @@ public class AiAnalysisController {
             @RequestBody Map<String, String> body) throws Exception {
         String prompt = body.get("prompt");
         if (prompt == null || prompt.isBlank()) {
-            throw new BusinessException("분석할 내용을 입력해 주세요.");
+            throw new BusinessException("분석할 내용을 입력해 주십시오.");
         }
         if (prompt.length() > MAX_PROMPT_LENGTH) {
-            throw new BusinessException("분석 요청은 " + MAX_PROMPT_LENGTH + "자 이하로 보내 주세요.");
+            throw new BusinessException("분석 요청은 " + MAX_PROMPT_LENGTH + "자 이하로 보내 주십시오.");
         }
         aiUsageLimiter.acquire(email);
         try {

@@ -246,7 +246,7 @@ class AbuseAndValidationTest {
             when(socialDao.selectByUserId(9)).thenReturn(java.util.List.of(link("KAKAO")));
 
             assertThatThrownBy(() -> userService.unlinkSocial("kakao_123@kakao.com", "kakao"))
-                    .hasMessage("다른 로그인 수단이 없어 해제할 수 없어요. 구글을 먼저 연동하거나 이메일 인증을 마친 뒤 해제해 주세요.")
+                    .hasMessage("다른 로그인 수단이 없어 해제할 수 없습니다. 구글을 먼저 연동하거나 이메일 인증을 마친 뒤 해제해 주십시오.")
                     .isInstanceOfSatisfying(com.stock.dashboard.exception.BusinessException.class,
                             e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT));
             verify(socialDao, never()).deleteSocial(anyInt(), any());

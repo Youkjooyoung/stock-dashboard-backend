@@ -53,7 +53,7 @@ public class ChatController {
     @GetMapping("/api/chat/{ticker}")
     public ResponseEntity<List<ChatMessageDto>> getHistory(@PathVariable String ticker) {
         if (!InputValidator.isTicker(ticker)) {
-            throw new BusinessException("종목코드 형식이 올바르지 않아요.");
+            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
         }
         return ResponseEntity.ok(chatDao.selectRecentMessages(ticker, HISTORY_LIMIT));
     }
@@ -69,26 +69,26 @@ public class ChatController {
             Principal principal) {
         // StompAuthChannelInterceptor 가 SEND 에 로그인을 요구하므로 principal 은 있다.
         if (principal == null) return;
-        if (!InputValidator.isTicker(ticker)) { reject(principal, "없는 종목이에요."); return; }
+        if (!InputValidator.isTicker(ticker)) { reject(principal, "없는 종목입니다."); return; }
 
         // {"content": null} 이면 getOrDefault 도 null 을 돌려줘 NPE 가 났다.
         String content = java.util.Objects.toString(payload.get("content"), "").trim();
-        if (content.isEmpty()) { reject(principal, "메시지를 입력해 주세요."); return; }
+        if (content.isEmpty()) { reject(principal, "메시지를 입력해 주십시오."); return; }
         // 글자(코드 포인트) 기준으로 센다. char 기준이면 이모지 하나가 두 글자로 세졌다.
         if (content.codePointCount(0, content.length()) > MAX_CONTENT_LENGTH) {
-            reject(principal, "메시지는 " + MAX_CONTENT_LENGTH + "자까지 보낼 수 있어요.");
+            reject(principal, "메시지는 " + MAX_CONTENT_LENGTH + "자까지 보낼 수 있습니다.");
             return;
         }
 
         UserDto user = userDao.findByEmail(principal.getName());
-        if (user == null) { reject(principal, "로그인이 필요해요."); return; }
+        if (user == null) { reject(principal, "로그인이 필요합니다."); return; }
         if (!sendLimiter.tryAcquire(String.valueOf(user.getUserId()))) {
-            reject(principal, "메시지를 너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요.");
+            reject(principal, "메시지를 너무 빨리 보내고 있습니다. 잠시 후 다시 보내 주십시오.");
             return;
         }
         // 없는 종목코드로 대화방을 만들어 메시지를 쌓지 못하게 한다.
         StockItemDto item = stockDao.selectItemByTicker(ticker);
-        if (item == null) { reject(principal, "없는 종목이에요."); return; }
+        if (item == null) { reject(principal, "없는 종목입니다."); return; }
 
         ChatMessageDto msg = new ChatMessageDto();
         msg.setTicker(ticker);
@@ -112,6 +112,6 @@ public class ChatController {
     @SendToUser(destinations = ERROR_QUEUE, broadcast = false)
     public Map<String, String> handleSendError(Exception e) {
         log.error("[채팅] 메시지 처리 실패: {}", e.getClass().getSimpleName(), e);
-        return Map.of("message", "메시지를 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
+        return Map.of("message", "메시지를 보내지 못했습니다. 잠시 후 다시 시도해 주십시오.");
     }
 }

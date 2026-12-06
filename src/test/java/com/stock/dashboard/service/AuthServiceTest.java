@@ -142,7 +142,7 @@ class AuthServiceTest {
             req.setPassword("P@ssw0rd!");
 
             assertThatThrownBy(() -> authService.login(req, "1.2.3.4"))
-                    .hasMessageContaining("계정이 잠겼어요");
+                    .hasMessageContaining("계정이 잠겼습니다");
         }
 
         @Test
@@ -243,7 +243,7 @@ class AuthServiceTest {
             when(portoneService.getCertification("imp_1"))
                     .thenReturn(Map.of("name", "홍길동", "phone", "01012345678", "birth", turned13Today));
 
-            assertThatThrownBy(() -> authService.signup(req)).hasMessage("만 14세 미만은 가입할 수 없어요.");
+            assertThatThrownBy(() -> authService.signup(req)).hasMessage("만 14세 미만은 가입할 수 없습니다.");
             verify(userDao, never()).insertUser(any());
             verify(identityService, never()).consumeCertification(anyString(), anyInt(), anyString());
         }
@@ -303,7 +303,7 @@ class AuthServiceTest {
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
 
             assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "P@ssw0rd!"), "1.2.3.4"))
-                    .hasMessageContaining("계정이 잠겼어요. 1분 뒤");
+                    .hasMessageContaining("계정이 잠겼습니다. 1분 뒤");
             verify(userDao, never()).resetLoginFail(anyString());
         }
 
@@ -389,7 +389,7 @@ class AuthServiceTest {
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
 
             assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "1.2.3.4"))
-                    .hasMessageContaining("비밀번호가 틀렸어요")
+                    .hasMessageContaining("비밀번호가 틀렸습니다")
                     .hasMessageNotContaining("이메일 인증");
         }
 

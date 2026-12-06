@@ -31,7 +31,7 @@ class S3ServiceTest {
         ReflectionTestUtils.setField(service, "bucket", "test-bucket");
 
         assertThatThrownBy(() -> service.uploadPrivate(new MockMultipartFile("f", new byte[] { 1 }), "inquiries", ".png", "image/png"))
-                .hasMessage("이미지를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .hasMessage("이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주십시오.")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
     }
 }

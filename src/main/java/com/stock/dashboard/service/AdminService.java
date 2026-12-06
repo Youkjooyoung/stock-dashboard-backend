@@ -101,7 +101,7 @@ public class AdminService {
             throw new BusinessException("마지막 관리자의 권한은 해제할 수 없습니다.");
         // 0행: 그사이 다른 관리자가 같은 권한으로 바꿨거나 탈퇴한 회원이다.
         if (adminDao.updateUserRole(userId, role) == 0)
-            throw new BusinessException(HttpStatus.CONFLICT, "다른 관리자가 먼저 바꿨거나 탈퇴한 회원입니다. 목록을 새로 고쳐 주세요.");
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 관리자가 먼저 바꿨거나 탈퇴한 회원입니다. 목록을 새로 고쳐 주십시오.");
         refreshTokenDao.deleteByUserId(userId);
         log.info("[관리자] 권한 변경: actor={}, targetUserId={}, before={}", actorEmail, userId, target.getRole());
     }

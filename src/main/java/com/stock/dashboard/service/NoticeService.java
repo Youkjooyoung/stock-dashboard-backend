@@ -92,9 +92,9 @@ public class NoticeService {
         String t = title == null ? "" : title.trim();
         String c = content == null ? "" : content.trim();
         if (!StringUtils.hasText(t) || t.length() > TITLE_MAX)
-            throw new BusinessException("제목은 1~" + TITLE_MAX + "자로 입력해 주세요.");
+            throw new BusinessException("제목은 1~" + TITLE_MAX + "자로 입력해 주십시오.");
         if (!StringUtils.hasText(c) || c.length() > CONTENT_MAX)
-            throw new BusinessException("내용은 1~" + CONTENT_MAX + "자로 입력해 주세요.");
+            throw new BusinessException("내용은 1~" + CONTENT_MAX + "자로 입력해 주십시오.");
         NoticeDto dto = new NoticeDto();
         dto.setTitle(t);
         dto.setContent(c);

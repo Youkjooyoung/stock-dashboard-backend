@@ -45,14 +45,14 @@ class ErrorResponseServerTest {
     void notFound() throws Exception {
         HttpResponse<String> res = send(to("/api/news/a/b").GET());
         assertThat(res.statusCode()).isEqualTo(404);
-        assertThat(message(res)).isEqualTo("요청한 주소를 찾을 수 없어요.");
+        assertThat(message(res)).isEqualTo("요청한 주소를 찾을 수 없습니다.");
     }
 
     @Test
     void methodNotAllowed() throws Exception {
         HttpResponse<String> res = send(to("/api/auth/login").DELETE());
         assertThat(res.statusCode()).isEqualTo(405);
-        assertThat(message(res)).isEqualTo("지원하지 않는 요청 방식이에요.");
+        assertThat(message(res)).isEqualTo("지원하지 않는 요청 방식입니다.");
     }
 
     @Test
@@ -60,7 +60,7 @@ class ErrorResponseServerTest {
         HttpResponse<String> res = send(to("/api/auth/login").header("Content-Type", "text/plain")
                 .POST(HttpRequest.BodyPublishers.ofString("x")));
         assertThat(res.statusCode()).isEqualTo(415);
-        assertThat(message(res)).isEqualTo("지원하지 않는 형식이에요.");
+        assertThat(message(res)).isEqualTo("지원하지 않는 형식입니다.");
     }
 
     @Test
@@ -76,6 +76,6 @@ class ErrorResponseServerTest {
         HttpResponse<String> res = send(to("/api/auth/login").header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body)));
         assertThat(res.statusCode()).isEqualTo(413);
-        assertThat(message(res)).isEqualTo("파일은 5MB, 한 번에 20MB까지 올릴 수 있어요.");
+        assertThat(message(res)).isEqualTo("파일은 5MB, 한 번에 20MB까지 올릴 수 있습니다.");
     }
 }

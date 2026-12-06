@@ -87,7 +87,7 @@ class IdentityServiceTest {
         @DisplayName("verifyToken 누락 시 본인인증 예외")
         void deleteAccount_noVerifyToken() {
             assertThatThrownBy(() -> identityService.deleteAccount("me@test.com", "", "탈퇴"))
-                    .hasMessageContaining("본인인증이 필요해요");
+                    .hasMessageContaining("본인인증이 필요합니다");
         }
 
         @Test
@@ -115,7 +115,7 @@ class IdentityServiceTest {
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
 
             assertThatThrownBy(() -> identityService.deleteAccount("me@test.com", "vt", "탈퇴"))
-                    .hasMessage("본인인증 정보가 달라요.");
+                    .hasMessage("본인인증 정보가 다릅니다.");
         }
 
         @Test
@@ -153,7 +153,7 @@ class IdentityServiceTest {
 
             assertThatThrownBy(() -> identityService.deleteAccount("admin@test.com", "vt", "탈퇴"))
                     .isInstanceOf(BusinessException.class)
-                    .hasMessageContaining("관리자 계정은 탈퇴할 수 없어요")
+                    .hasMessageContaining("관리자 계정은 탈퇴할 수 없습니다")
                     .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
             verify(refreshTokenDao, never()).deleteByUserId(anyInt());
             verify(userDao, never()).softDeleteUser(anyInt(), anyString());
@@ -198,7 +198,7 @@ class IdentityServiceTest {
         @DisplayName("verifyToken 누락 시 예외")
         void changePassword_noVerifyToken() {
             assertThatThrownBy(() -> identityService.changePassword("me@test.com", null, "NewPass@1"))
-                    .hasMessageContaining("본인인증이 필요해요");
+                    .hasMessageContaining("본인인증이 필요합니다");
         }
     }
 
@@ -239,10 +239,10 @@ class IdentityServiceTest {
         void recover_requiresCertification() throws Exception {
             when(userDao.findByEmailIncludeDeleted("me@test.com")).thenReturn(deletedUser(1000L));
             // impUid 형식 검사는 PortoneService 가 한다(PortoneServiceTest).
-            when(portoneService.getCertification(null)).thenThrow(new BusinessException("본인인증 정보가 올바르지 않아요."));
+            when(portoneService.getCertification(null)).thenThrow(new BusinessException("본인인증 정보가 올바르지 않습니다."));
 
             assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", null))
-                    .hasMessageContaining("본인인증 정보가 올바르지 않아요");
+                    .hasMessageContaining("본인인증 정보가 올바르지 않습니다");
             verify(userDao, never()).restoreUser(anyInt());
         }
 
@@ -253,7 +253,7 @@ class IdentityServiceTest {
             when(portoneService.getCertification("imp_1")).thenReturn(cert("김철수", "01012345678"));
 
             assertThatThrownBy(() -> identityService.recoverAccount("me@test.com", "imp_1"))
-                    .hasMessageContaining("탈퇴 계정 정보와 달라요");
+                    .hasMessageContaining("탈퇴 계정 정보와 다릅니다");
             verify(userDao, never()).restoreUser(anyInt());
         }
 
@@ -434,7 +434,7 @@ class IdentityServiceTest {
 
             assertThatThrownBy(() -> identityService.verifyCertification("imp_7"))
                     .isInstanceOf(BusinessException.class)
-                    .hasMessage("만 14세 미만은 가입할 수 없어요.")
+                    .hasMessage("만 14세 미만은 가입할 수 없습니다.")
                     .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
             verify(userDao, never()).findActiveMemberByIdentity(anyString(), anyString());
         }
@@ -450,7 +450,7 @@ class IdentityServiceTest {
         void boundary() {
             assertThatCode(() -> IdentityService.requireSignupAge("2012-12-06", today)).doesNotThrowAnyException();
             assertThatThrownBy(() -> IdentityService.requireSignupAge("2012-12-07", today))
-                    .hasMessage("만 14세 미만은 가입할 수 없어요.");
+                    .hasMessage("만 14세 미만은 가입할 수 없습니다.");
         }
 
         @Test
@@ -468,7 +468,7 @@ class IdentityServiceTest {
             for (String birthday : new String[] { null, "", "19900101", "1990-13-01" }) {
                 assertThatThrownBy(() -> IdentityService.requireSignupAge(birthday, today))
                         .isInstanceOf(BusinessException.class)
-                        .hasMessageContaining("생년월일을 확인할 수 없어요");
+                        .hasMessageContaining("생년월일을 확인할 수 없습니다");
             }
         }
     }
@@ -529,7 +529,7 @@ class IdentityServiceTest {
             when(portoneService.getCertification("imp_1")).thenReturn(cert("김철수", "01099998888"));
 
             assertThatThrownBy(() -> identityService.verifyIdentityForAction("me@test.com", "imp_1"))
-                    .hasMessageContaining("회원 정보와 달라요");
+                    .hasMessageContaining("회원 정보와 다릅니다");
             verify(jwtUtil, never()).generateVerifyToken(anyString());
         }
 
@@ -551,10 +551,10 @@ class IdentityServiceTest {
             social.setPhone(null);
             when(userDao.findByEmail("kakao_1@kakao.com")).thenReturn(social);
             when(portoneService.getCertification("imp_bogus"))
-                    .thenThrow(new com.stock.dashboard.exception.BusinessException("본인인증이 완료되지 않았어요."));
+                    .thenThrow(new com.stock.dashboard.exception.BusinessException("본인인증이 완료되지 않았습니다."));
 
             assertThatThrownBy(() -> identityService.verifyIdentityForAction("kakao_1@kakao.com", "imp_bogus"))
-                    .hasMessageContaining("본인인증이 완료되지 않았어요");
+                    .hasMessageContaining("본인인증이 완료되지 않았습니다");
             verify(jwtUtil, never()).generateVerifyToken(anyString());
         }
 

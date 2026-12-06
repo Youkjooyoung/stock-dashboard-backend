@@ -27,23 +27,23 @@ public class InputValidator {
 
     public void validateEmail(String email) {
         if (email == null || email.length() > EMAIL_MAX_LENGTH || !email.matches(EMAIL_PATTERN))
-            throw new BusinessException("이메일 형식이 올바르지 않아요.");
+            throw new BusinessException("이메일 형식이 올바르지 않습니다.");
     }
 
     public void validateNickname(String nickname) {
         if (nickname == null || nickname.isBlank())
-            throw new BusinessException("닉네임을 입력해 주세요.");
+            throw new BusinessException("닉네임을 입력해 주십시오.");
         if (!nickname.matches(NICKNAME_PATTERN))
-            throw new BusinessException("닉네임은 한글·영문·숫자 2~8자로 입력해 주세요.");
+            throw new BusinessException("닉네임은 한글·영문·숫자 2~8자로 입력해 주십시오.");
     }
 
     public void validatePassword(String password) {
         if (password == null || !password.matches(PASSWORD_PATTERN))
-            throw new BusinessException("비밀번호는 8~64자로, 대문자·소문자·숫자·특수문자(!@#$%^&*)를 모두 넣어 주세요.");
+            throw new BusinessException("비밀번호는 8~64자로, 대문자·소문자·숫자·특수문자(!@#$%^&*)를 모두 넣어 주십시오.");
     }
 
     public void validatePhone(String phone) {
         if (phone == null || !phone.matches(PHONE_PATTERN))
-            throw new BusinessException("휴대폰 번호가 올바르지 않아요.");
+            throw new BusinessException("휴대폰 번호가 올바르지 않습니다.");
     }
 }
