@@ -4,7 +4,8 @@
 
 <mapper namespace="com.stock.dashboard.dao.ChatDao">
 
-    <insert id="insertMessage" parameterType="com.stock.dashboard.dto.ChatMessageDto">
+    <!-- 실시간 메시지에도 msgId 를 실어 보내야 프론트가 이력과 겹친 메시지를 거른다. -->
+    <insert id="insertMessage" parameterType="com.stock.dashboard.dto.ChatMessageDto" useGeneratedKeys="true" keyProperty="msgId" keyColumn="MSG_ID">
         INSERT INTO CHAT_MESSAGE (ITEM_ID, USER_ID, CONTENT, CREATED_AT)
         VALUES (#{itemId}, #{senderId}, #{content}, NOW())
     </insert>

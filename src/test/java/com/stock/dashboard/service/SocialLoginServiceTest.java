@@ -88,11 +88,44 @@ class SocialLoginServiceTest {
         when(userDao.findByEmail(KAKAO_EMAIL)).thenReturn(existing("USER"));
         when(authService.issueTokens(any())).thenReturn(new HashMap<>());
 
-        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉");
+        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
 
         verify(userDao).insertUser(any());
         verify(userSocialDao).insertSocial(argThat((UserSocialDto d) ->
-                d.getUserId() == 7 && "KAKAO".equals(d.getProvider()) && KAKAO_EMAIL.equals(d.getProviderEmail())));
+                d.getUserId() == 7 && "KAKAO".equals(d.getProvider()) && KAKAO_EMAIL.equals(d.getProviderEmail())
+                        && "123".equals(d.getProviderUserId())));
+    }
+
+    @Test
+    @DisplayName("소셜 이메일이 바뀌어도(동의 후 실제 주소로) 회원번호로 기존 계정에 로그인하고 새 계정을 만들지 않는다")
+    void socialLogin_emailChanged_findsByProviderUserId() {
+        UserSocialDto link = new UserSocialDto();
+        link.setUserId(7);
+        link.setProviderUserId("123");
+        when(userSocialDao.selectByProviderAndUserId("KAKAO", "123")).thenReturn(link);
+        when(userDao.findByIdIncludeDeleted(7)).thenReturn(existing("USER"));
+        when(authService.issueTokens(any())).thenReturn(new HashMap<>());
+
+        socialLoginService.handleSocialLogin("KAKAO", "new-real@test.com", "123", "닉");
+
+        verify(authService).issueTokens(argThat(u -> u.getUserId() == 7));
+        verify(userDao, never()).insertUser(any());
+        verify(userSocialDao, never()).insertSocial(any());
+    }
+
+    @Test
+    @DisplayName("회원번호가 없는 예전 연동(V12 이전)은 이메일로 찾고 회원번호를 채운다")
+    void socialLogin_legacyLink_fillsProviderUserId() {
+        UserSocialDto legacy = new UserSocialDto();
+        legacy.setUserId(7);
+        when(userSocialDao.selectByProviderAndEmail("KAKAO", KAKAO_EMAIL)).thenReturn(legacy);
+        when(userDao.findByIdIncludeDeleted(7)).thenReturn(existing("USER"));
+        when(authService.issueTokens(any())).thenReturn(new HashMap<>());
+
+        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
+
+        verify(userSocialDao).fillProviderUserId(7, "KAKAO", "123");
+        verify(userDao, never()).insertUser(any());
     }
 
     @Test
@@ -102,7 +135,7 @@ class SocialLoginServiceTest {
         when(userSocialDao.checkSocialLink(7, "KAKAO")).thenReturn(1);
         when(authService.issueTokens(any())).thenReturn(new HashMap<>());
 
-        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉");
+        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
 
         verify(userSocialDao, never()).insertSocial(any());
     }
@@ -118,7 +151,7 @@ class SocialLoginServiceTest {
         deleted.setDeletedAt(new Date());
         when(userDao.findByIdIncludeDeleted(7)).thenReturn(deleted);
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", "kakao_123@kakao.com", "닉"))
+        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", "kakao_123@kakao.com", "123", "닉"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("kakao_123@kakao.com")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -134,7 +167,7 @@ class SocialLoginServiceTest {
         when(userSocialDao.selectByProviderAndEmail("KAKAO", KAKAO_EMAIL)).thenReturn(link);
         when(userDao.findByIdIncludeDeleted(7)).thenReturn(existing("ADMIN"));
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉"))
+        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("관리자 계정은 소셜 로그인을 사용할 수 없습니다")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -149,7 +182,7 @@ class SocialLoginServiceTest {
         preHijacked.setName("공격자");
         when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(preHijacked);
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉"))
+        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이메일 인증")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -165,7 +198,7 @@ class SocialLoginServiceTest {
         when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(legacy);
         when(authService.issueTokens(any())).thenReturn(new HashMap<>());
 
-        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉");
+        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
 
         verify(userSocialDao).insertSocial(any());
     }
@@ -178,7 +211,7 @@ class SocialLoginServiceTest {
         when(authService.issueTokens(any())).thenReturn(new HashMap<>());
         long before = System.currentTimeMillis();
 
-        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉");
+        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
 
         long after = System.currentTimeMillis();
         org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder encoder =
@@ -195,7 +228,7 @@ class SocialLoginServiceTest {
     void socialLogin_admin_rejects() {
         when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(existing("ADMIN"));
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉"))
+        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("관리자 계정은 소셜 로그인을 사용할 수 없습니다")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -222,7 +255,7 @@ class SocialLoginServiceTest {
         deleted.setDeletedAt(new Date(System.currentTimeMillis() - 15L * 24 * 60 * 60 * 1000));
         when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(deleted);
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉"))
+        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .hasMessageContaining("복구 기간(2주)이 지난")
                 .hasMessageNotContaining("복구해주세요");
     }
@@ -236,8 +269,8 @@ class SocialLoginServiceTest {
                 .thenReturn(new HashMap<>(java.util.Map.of("nickname", "내닉네임")))
                 .thenReturn(new HashMap<>(java.util.Map.of("nickname", "")));
 
-        assertThat(socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "카카오이름")).containsEntry("nickname", "내닉네임");
-        assertThat(socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "카카오이름")).containsEntry("nickname", "카카오이름");
+        assertThat(socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "카카오이름")).containsEntry("nickname", "내닉네임");
+        assertThat(socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "카카오이름")).containsEntry("nickname", "카카오이름");
     }
 
     @Test
@@ -247,7 +280,7 @@ class SocialLoginServiceTest {
         when(userDao.findByEmail(KAKAO_EMAIL)).thenReturn(existing("USER"));
         org.mockito.Mockito.doThrow(new RuntimeException("db down")).when(userSocialDao).insertSocial(any());
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "닉")).hasMessage("db down");
+        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉")).hasMessage("db down");
 
         verify(userDao).insertUser(any());
         verify(txManager).rollback(any());

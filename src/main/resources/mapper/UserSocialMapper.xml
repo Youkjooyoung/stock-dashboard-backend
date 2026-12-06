@@ -10,12 +10,12 @@
     </delete>
 
     <insert id="insertSocial" parameterType="com.stock.dashboard.dto.UserSocialDto">
-        INSERT INTO USER_SOCIAL (USER_ID, PROVIDER, PROVIDER_EMAIL)
-        VALUES (#{userId}, #{provider}, #{providerEmail})
+        INSERT INTO USER_SOCIAL (USER_ID, PROVIDER, PROVIDER_USER_ID, PROVIDER_EMAIL)
+        VALUES (#{userId}, #{provider}, #{providerUserId}, #{providerEmail})
     </insert>
 
     <select id="selectByUserId" resultType="com.stock.dashboard.dto.UserSocialDto">
-        SELECT USER_ID, PROVIDER, PROVIDER_EMAIL, CREATED_AT
+        SELECT USER_ID, PROVIDER, PROVIDER_USER_ID, PROVIDER_EMAIL, CREATED_AT
         FROM USER_SOCIAL
         WHERE USER_ID = #{userId}
     </select>
@@ -27,8 +27,21 @@
     </select>
 
     <select id="selectByProviderAndEmail" resultType="com.stock.dashboard.dto.UserSocialDto">
-        SELECT USER_ID, PROVIDER, PROVIDER_EMAIL, CREATED_AT
+        SELECT USER_ID, PROVIDER, PROVIDER_USER_ID, PROVIDER_EMAIL, CREATED_AT
         FROM USER_SOCIAL
         WHERE PROVIDER = #{provider} AND PROVIDER_EMAIL = #{providerEmail}
-    </select>    
+    </select>
+
+    <select id="selectByProviderAndUserId" resultType="com.stock.dashboard.dto.UserSocialDto">
+        SELECT USER_ID, PROVIDER, PROVIDER_USER_ID, PROVIDER_EMAIL, CREATED_AT
+        FROM USER_SOCIAL
+        WHERE PROVIDER = #{provider} AND PROVIDER_USER_ID = #{providerUserId}
+    </select>
+
+    <!-- V12 이전에 이메일로 연동된 행에 회원번호를 채운다. 이미 있으면 바꾸지 않는다. -->
+    <update id="fillProviderUserId">
+        UPDATE USER_SOCIAL
+        SET PROVIDER_USER_ID = #{providerUserId}
+        WHERE USER_ID = #{userId} AND PROVIDER = #{provider} AND PROVIDER_USER_ID IS NULL
+    </update>    
 </mapper>

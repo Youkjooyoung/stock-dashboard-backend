@@ -13,5 +13,7 @@ public interface UserSocialDao {
     void insertSocial(UserSocialDto dto);
     List<UserSocialDto> selectByUserId(int userId);
     int checkSocialLink(@Param("userId") int userId, @Param("provider") String provider);
+    UserSocialDto selectByProviderAndUserId(@Param("provider") String provider, @Param("providerUserId") String providerUserId);
+    int fillProviderUserId(@Param("userId") int userId, @Param("provider") String provider, @Param("providerUserId") String providerUserId);
     UserSocialDto selectByProviderAndEmail(@Param("provider") String provider, @Param("providerEmail") String providerEmail);
 }

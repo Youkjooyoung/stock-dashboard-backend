@@ -55,30 +55,39 @@ public class SocialLoginService {
         JsonNode info   = fetchKakaoUser(code, kakaoRedirectUri);
         String nickname = info.path("properties").path("nickname").asText("");
         if (nickname.isEmpty()) nickname = "카카오 사용자";
-        return handleSocialLogin("KAKAO", kakaoEmail(info), nickname);
+        return handleSocialLogin("KAKAO", kakaoEmail(info), info.path("id").asText(), nickname);
     }
 
     public Map<String, String> googleLogin(String code) throws Exception {
         JsonNode info   = fetchGoogleUser(code, googleRedirectUri);
         String nickname = info.path("name").asText("");
         if (nickname.isEmpty()) nickname = "구글 사용자";
-        return handleSocialLogin("GOOGLE", googleEmail(info), nickname);
+        return handleSocialLogin("GOOGLE", googleEmail(info), info.path("id").asText(), nickname);
     }
 
     /**
      * 소셜 로그인 공통 처리.
-     * 1) 이 소셜 계정이 기존 회원에게 연동돼 있으면 그 회원으로 로그인한다.
+     * 1) 이 소셜 계정(회원번호 providerUserId)이 기존 회원에게 연동돼 있으면 그 회원으로 로그인한다.
+     *    이메일만으로 찾으면 이메일 동의·변경 뒤에 연동을 못 찾아 빈 새 계정이 생겼다.
      * 2) 아니면 소셜 이메일로 회원을 찾거나 새로 만든다(processSocialLogin).
      */
-    Map<String, String> handleSocialLogin(String provider, String email, String nickname) {
-        UserSocialDto linked = userSocialDao.selectByProviderAndEmail(provider, email);
+    Map<String, String> handleSocialLogin(String provider, String email, String providerUserId, String nickname) {
+        UserSocialDto linked = userSocialDao.selectByProviderAndUserId(provider, providerUserId);
+        if (linked == null) {
+            // V12 이전에 이메일로 연동된 행은 회원번호가 비어 있다. 이메일로 찾고 회원번호를 채운다.
+            UserSocialDto byEmail = userSocialDao.selectByProviderAndEmail(provider, email);
+            if (byEmail != null && byEmail.getProviderUserId() == null) {
+                userSocialDao.fillProviderUserId(byEmail.getUserId(), provider, providerUserId);
+                linked = byEmail;
+            }
+        }
         if (linked != null) {
             // 탈퇴 회원도 조회한다. 회원이 파기되면 USER_SOCIAL 은 CASCADE 로 함께 지워진다.
             UserDto linkedUser = userDao.findByIdIncludeDeleted(linked.getUserId());
             checkSocialLoginAllowed(linkedUser);
             return withNickname(authService.issueTokens(linkedUser), nickname);
         }
-        return processSocialLogin(provider, email, nickname);
+        return processSocialLogin(provider, email, providerUserId, nickname);
     }
 
     /** 연동 분기와 이메일 분기 모두에서 쓰는 검사: 탈퇴, 관리자, 잠금. */
@@ -107,17 +116,20 @@ public class SocialLoginService {
         if (code == null || code.isBlank()) throw new BusinessException("소셜 인증 정보가 없습니다. 다시 시도해주세요.");
         UserDto user = userService.getUser(email);
         String linkRedirectUri = appBaseUrl + "/oauth/link";
-        String providerEmail = switch (provider) {
-            case "GOOGLE" -> googleEmail(fetchGoogleUser(code, linkRedirectUri));
-            case "KAKAO"  -> kakaoEmail(fetchKakaoUser(code, linkRedirectUri));
+        JsonNode info = switch (provider) {
+            case "GOOGLE" -> fetchGoogleUser(code, linkRedirectUri);
+            case "KAKAO"  -> fetchKakaoUser(code, linkRedirectUri);
             default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
         };
+        String providerEmail = "GOOGLE".equals(provider) ? googleEmail(info) : kakaoEmail(info);
+        String providerUserId = info.path("id").asText();
 
         // 이미 같은 서비스(카카오/구글)가 연동돼 있으면 아무것도 하지 않는다.
         if (userSocialDao.checkSocialLink(user.getUserId(), provider) > 0) {
             return;
         }
-        UserSocialDto owner = userSocialDao.selectByProviderAndEmail(provider, providerEmail);
+        UserSocialDto owner = userSocialDao.selectByProviderAndUserId(provider, providerUserId);
+        if (owner == null) owner = userSocialDao.selectByProviderAndEmail(provider, providerEmail);
         if (owner != null && owner.getUserId() != user.getUserId()) {
             throw new BusinessException(HttpStatus.CONFLICT, "이미 다른 계정에 연동된 소셜 계정입니다.");
         }
@@ -125,6 +137,7 @@ public class SocialLoginService {
         UserSocialDto dto = new UserSocialDto();
         dto.setUserId(user.getUserId());
         dto.setProvider(provider);
+        dto.setProviderUserId(providerUserId);
         dto.setProviderEmail(providerEmail);
         userSocialDao.insertSocial(dto);
     }
@@ -213,11 +226,11 @@ public class SocialLoginService {
     // 이 소셜 계정을 회원에게 연동해 두어, 계정 설정에 연동됨으로 보이게 한다.
     // 회원 생성·연동 기록·토큰 저장을 한 트랜잭션으로 묶는다(중간에 실패하면 연동 없는 회원만 남았다).
     // 소셜 서버 호출은 이 앞에서 끝나므로, 트랜잭션이 외부 응답을 기다리며 DB 연결을 잡지 않는다.
-    private Map<String, String> processSocialLogin(String provider, String email, String nickname) {
-        return new TransactionTemplate(txManager).execute(status -> createOrLinkAndIssue(provider, email, nickname));
+    private Map<String, String> processSocialLogin(String provider, String email, String providerUserId, String nickname) {
+        return new TransactionTemplate(txManager).execute(status -> createOrLinkAndIssue(provider, email, providerUserId, nickname));
     }
 
-    private Map<String, String> createOrLinkAndIssue(String provider, String email, String nickname) {
+    private Map<String, String> createOrLinkAndIssue(String provider, String email, String providerUserId, String nickname) {
         UserDto user = userDao.findByEmailIncludeDeleted(email);
         if (user != null) {
             checkSocialLoginAllowed(user);
@@ -239,6 +252,7 @@ public class SocialLoginService {
             UserSocialDto dto = new UserSocialDto();
             dto.setUserId(user.getUserId());
             dto.setProvider(provider);
+            dto.setProviderUserId(providerUserId);
             dto.setProviderEmail(email);
             userSocialDao.insertSocial(dto);
         }

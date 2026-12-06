@@ -73,7 +73,7 @@ public class StockService {
 	@Value("${notify.complete.email}")
 	private String notifyEmail;
 
-	@Cacheable(value = "latestPrices")
+	@Cacheable(value = "latestPrices", sync = true) // 수집 직후 캐시가 비었을 때 접속자 전원이 동시에 같은 무거운 조회를 하지 않게
 	public List<StockPriceDto> getLatestPrices() {
 		return stockDao.selectLatestPrices();
 	}
@@ -231,7 +231,7 @@ public class StockService {
 	 */
 	private int savePrice(StockPriceDto dto) {
 		synchronized (priceWriteLock) {
-			stockDao.insertStockItemIfNotExists(dto);
+			stockDao.upsertStockItem(dto);
 			return stockDao.insertStockPrice(dto);
 		}
 	}

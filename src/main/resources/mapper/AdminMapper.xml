@@ -17,10 +17,11 @@
         WHERE USER_ID = #{userId} AND DELETED_AT IS NULL
     </update>
 
-    <update id="updateUserRole" parameterType="int">
+    <!-- 바꿀 권한을 받아 그 값으로 정한다. 토글이면 두 번 누르거나 두 관리자가 동시에 바꿀 때 원래대로 돌아갔다. -->
+    <update id="updateUserRole">
         UPDATE USERS
-        SET ROLE = CASE WHEN ROLE = 'ADMIN' THEN 'USER' ELSE 'ADMIN' END
-        WHERE USER_ID = #{userId} AND DELETED_AT IS NULL
+        SET ROLE = #{role}
+        WHERE USER_ID = #{userId} AND DELETED_AT IS NULL AND ROLE &lt;&gt; #{role}
     </update>
 
     <!-- FOR UPDATE: 권한 변경 트랜잭션 안에서만 쓴다. 두 관리자가 동시에 서로를 해제해 관리자가 0명이 되는 것을 막는다. -->

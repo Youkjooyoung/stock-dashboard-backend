@@ -70,15 +70,15 @@ public class StockScheduler {
 			}
 			cursor = cursor.minusDays(1);
 		}
+		// 날짜마다 보내면 접속자 전원이 5번씩 최신 시세를 다시 읽었다. 백필이 끝난 뒤 한 번만 알린다.
+		// 한 시장만 실패해도 다른 시장은 저장됐을 수 있으므로 성공 여부와 관계없이 보낸다(캐시는 이미 비워졌다).
+		messagingTemplate.convertAndSend("/topic/prices", (Object) Map.of("basDt", from.minusDays(1).format(FMT)));
 	}
 
 	private void collect(String basDt) {
 		try {
 			stockService.saveStockPrices(basDt);
 			log.info("[스케줄러] 수집 완료: {}", basDt);
-			// 연결된 클라이언트에 가격 갱신 알림 브로드캐스트
-			Object payload = Map.of("basDt", basDt);
-			messagingTemplate.convertAndSend("/topic/prices", payload);
 		} catch (Exception e) {
 			log.warn("[스케줄러] 수집 실패: {} - {}", basDt, e.getMessage());
 		}
