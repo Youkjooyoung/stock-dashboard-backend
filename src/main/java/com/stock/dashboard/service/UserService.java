@@ -117,7 +117,8 @@ public class UserService {
         boolean hasOtherLogin = "Y".equals(user.getEmailVerified())
                 || links.stream().anyMatch(s -> !target.equals(s.getProvider()));
         if (!hasOtherLogin)
-            throw new BusinessException(HttpStatus.CONFLICT, "다른 로그인 수단이 없어 연동을 해제할 수 없어요. 이메일 인증을 먼저 마쳐 주세요.");
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 로그인 수단이 없어 해제할 수 없어요. "
+                    + ("KAKAO".equals(target) ? "구글을" : "카카오를") + " 먼저 연동하거나 이메일 인증을 마친 뒤 해제해 주세요.");
         userSocialDao.deleteSocial(user.getUserId(), target);
         links.stream().filter(s -> target.equals(s.getProvider()))
                 .forEach(s -> kakaoUnlink.unlinkIfKakao(s.getProvider(), s.getProviderUserId()));
