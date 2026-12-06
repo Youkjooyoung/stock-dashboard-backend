@@ -57,3 +57,6 @@ AWS_S3_BUCKET=stock-dashboard-profile
 AWS_REGION=ap-northeast-2
 
 APP_LOG_LEVEL=INFO
+
+# 운영 서버에서만: Sentry 프로젝트의 DSN. 비우면 오류 알림이 꺼진다.
+SENTRY_DSN=
