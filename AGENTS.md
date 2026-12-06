@@ -2,7 +2,7 @@
 
 ## Project
 - Spring Boot 4.1.3 (Spring Framework 7) backend for the stock dashboard.
-- Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth, PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK).
+- Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth, PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK), Sentry (error alerts).
 - Main package: `com.stock.dashboard`.
 
 ## Local Commands
@@ -60,7 +60,7 @@ These rules come from the 2026-10-15 security review. Each one closes a problem 
 - The API host runs nginx 1.24 (Let's Encrypt TLS, 80 -> 443) in front of Spring on `localhost:8443`; nginx forwards `X-Real-IP` and `X-Forwarded-For`. Auth endpoints are rate limited in nginx (`/etc/nginx/conf.d/ratelimit.conf`, zone `auth_limit`).
 - Applied manually in production on 2026-10-15: the unique social provider email key and the resident number drop (scripts removed from `sql/` on 2026-12-02; see git history).
 - 2026-12-06: production MySQL runs in UTC, so `DB_URL` uses `serverTimezone=UTC` (set in `/etc/stock-dashboard.env`). With `Asia/Seoul` the app read every DB-side `NOW()` value 9 hours early: login lockout released at once, refresh-token grace never applied, displayed times were off. `serverTimezone` must always match the MySQL server time zone; the JVM keeps `TZ=Asia/Seoul`. Regression test: `DbTimeZoneIntegrationTest`.
-- 2026-12-06: daily DB backup (`ops/install-db-backup.sh`: mysqldump 04:00 KST, 7 days on the EC2) plus daily EBS snapshots outside the server; restore drill `sudo stock-db-restore-drill`. Uptime is watched from outside on `/actuator/health`. See `docs/DB_SCHEMA.md`.
+- 2026-12-06: daily DB backup (`ops/install-db-backup.sh`: mysqldump 04:00 KST, 7 days on the EC2) plus daily EBS snapshots outside the server; restore drill `sudo stock-db-restore-drill`. Uptime is watched from outside on `/actuator/health` (UptimeRobot, mail). Every `log.error` becomes a Sentry issue when `SENTRY_DSN` is set (prod only, `send-default-pii=false`, INFO logs are not attached); keep personal data out of WARN/ERROR log lines. See `docs/DB_SCHEMA.md`.
 - Login lockout is time based (`USERS.LOCKED_UNTIL`, 15 minutes). Accounts locked without `LOCKED_UNTIL` still need an admin unlock.
 - PortOne certifications are single use (`CERTIFICATION_USE`). Social users get their certified name/phone registered on first identity verification.
 - Before Flyway, schema changes were applied by hand (covered by V1/V2; the old scripts were removed from `sql/` on 2026-12-02). Flyway is enabled in production since 2026-10-15 (`FLYWAY_USER=stock_migrator`); V1 is a baseline, V2 added query indexes, V3 drops the unused upper-case `PORTFOLIO` table only when it exists under that exact name and is empty. V7-V11 (2026-12-01) are the schema refactor: naming, normalization (ITEM_ID/USER_ID instead of copied ticker/name/email), FK delete rules, CHECK constraints, hashed mail-link tokens (`USER_TOKEN`), STOCK_PRICE unique key (applied by hand first in production; see `docs/DB_SCHEMA.md`).
