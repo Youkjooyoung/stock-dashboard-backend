@@ -140,6 +140,15 @@ public class AuthController {
         return withRefreshCookie(socialLoginService.googleLogin(body.get("code")));
     }
 
+    /**
+     * 소셜 첫 가입. exchange 가 signupRequired 와 함께 준 signupToken(10분)과 본인인증 impUid, 닉네임을 받는다.
+     * 성공이면 exchange 로그인과 같은 응답(리프레시 쿠키), 같은 사람의 기존 회원이 있으면 existingMember 안내만 준다.
+     */
+    @PostMapping("/social/signup")
+    public ResponseEntity<Map<String, Object>> socialSignup(@RequestBody Map<String, String> body) throws Exception {
+        return withRefreshCookie(socialLoginService.socialSignup(body.get("signupToken"), body.get("impUid"), body.get("nickname")));
+    }
+
     @GetMapping("/kakao/login")
     public void kakaoLogin(@RequestParam String state, HttpServletResponse response) throws Exception {
         response.sendRedirect(String.format(

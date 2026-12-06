@@ -426,7 +426,7 @@ class IdentityServiceTest {
         }
 
         @Test
-        @DisplayName("[법] 만 14세 미만 인증 결과면 기존 회원 조회 전에 400 으로 막는다")
+        @DisplayName("[법] 만 14세 미만 인증 결과면 기존 회원 조회 전에 403 으로 막는다")
         void verify_under14_rejectsBeforeLookup() throws Exception {
             String turned13Today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString();
             when(portoneService.getCertification("imp_7")).thenReturn(
@@ -434,7 +434,8 @@ class IdentityServiceTest {
 
             assertThatThrownBy(() -> identityService.verifyCertification("imp_7"))
                     .isInstanceOf(BusinessException.class)
-                    .hasMessage("만 14세 미만은 가입할 수 없습니다.");
+                    .hasMessage("만 14세 미만은 가입할 수 없습니다.")
+                    .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.FORBIDDEN);
             verify(userDao, never()).findActiveMemberByIdentity(anyString(), anyString());
         }
     }

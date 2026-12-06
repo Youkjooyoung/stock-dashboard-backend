@@ -14,18 +14,22 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
-/** JWT 발급·검증. 액세스(1시간)·리프레시(7일)·본인인증(5분) 토큰을 만든다. */
+/** JWT 발급·검증. 액세스(1시간)·리프레시(7일)·본인인증(5분)·소셜 가입(10분) 토큰을 만든다. */
 @Component
 public class JwtUtil {
 
 	private static final long ACCESS_EXPIRATION       = 1000L * 60 * 60;          // 1시간
 	private static final long REFRESH_EXPIRATION      = 1000L * 60 * 60 * 24 * 7; // 7일
 	private static final long VERIFY_TOKEN_EXPIRATION = 1000L * 60 * 5;           // 5분
+	private static final long SOCIAL_SIGNUP_EXPIRATION = 1000L * 60 * 10;         // 10분
 
 	// 같은 키로 서명하는 토큰끼리 서로 대신 쓰이지 않도록 용도를 표시한다.
 	private static final String TYPE_CLAIM  = "typ";
 	private static final String TYPE_ACCESS = "access";
 	private static final String TYPE_VERIFY = "verify";
+	private static final String TYPE_SOCIAL_SIGNUP = "social_signup";
+	public static final String  CLAIM_PROVIDER = "provider";
+	public static final String  CLAIM_PROVIDER_USER_ID = "pid";
 
 	private final SecretKey accessKey;
 	private final SecretKey refreshKey;
@@ -62,6 +66,28 @@ public class JwtUtil {
 				.expiration(new Date(System.currentTimeMillis() + VERIFY_TOKEN_EXPIRATION))
 				.signWith(accessKey)
 				.compact();
+	}
+
+	/** 소셜로 처음 들어온 사람의 가입 토큰(10분). 본인인증을 마칠 때까지 계정 대신 소셜 신원(provider·회원번호·이메일)을 들고 있다. */
+	public String generateSocialSignupToken(String provider, String providerUserId, String email) {
+		return Jwts.builder()
+				.subject(email)
+				.claim(TYPE_CLAIM, TYPE_SOCIAL_SIGNUP)
+				.claim(CLAIM_PROVIDER, provider)
+				.claim(CLAIM_PROVIDER_USER_ID, providerUserId)
+				.issuedAt(new Date())
+				.expiration(new Date(System.currentTimeMillis() + SOCIAL_SIGNUP_EXPIRATION))
+				.signWith(accessKey)
+				.compact();
+	}
+
+	/** 소셜 가입 토큰(typ=social_signup)의 클레임. 서명·만료·용도가 맞지 않으면 null. */
+	public Claims parseSocialSignup(String token) {
+		try {
+			return parse(token, accessKey, TYPE_SOCIAL_SIGNUP);
+		} catch (JwtException | IllegalArgumentException e) {
+			return null;
+		}
 	}
 
 	/**

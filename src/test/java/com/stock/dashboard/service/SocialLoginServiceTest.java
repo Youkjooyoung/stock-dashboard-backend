@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,8 +26,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dao.UserSocialDao;
 import com.stock.dashboard.dto.UserDto;
+import com.stock.dashboard.dto.UserIdentityResultDto;
 import com.stock.dashboard.dto.UserSocialDto;
 import com.stock.dashboard.exception.BusinessException;
+import com.stock.dashboard.security.JwtUtil;
+import com.stock.dashboard.validation.InputValidator;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("SocialLoginService 단위 테스트")
@@ -36,13 +41,17 @@ class SocialLoginServiceTest {
     @Mock private UserService   userService;
     @Mock private UserSocialDao userSocialDao;
     @Mock private PlatformTransactionManager txManager;
+    @Mock private IdentityService identityService;
+    @Mock private PortoneService  portoneService;
+    private final JwtUtil jwtUtil = new JwtUtil("jwt-access-secret-key-for-testing-only-32chars!!", "jwt-refresh-secret-key-for-testing-only-32chars!!");
 
     private SocialLoginService socialLoginService;
 
     @BeforeEach
     void setUp() {
         // 외부 HTTP 호출(httpClient)은 쓰지 않는 메서드만 테스트한다.
-        socialLoginService = new SocialLoginService(authService, userDao, userService, userSocialDao, null, txManager);
+        socialLoginService = new SocialLoginService(authService, userDao, userService, userSocialDao, null, txManager,
+                identityService, new InputValidator(), jwtUtil, portoneService);
     }
 
     private UserDto user(String role) {
@@ -82,18 +91,102 @@ class SocialLoginServiceTest {
     }
 
     @Test
-    @DisplayName("소셜로 새로 가입하면 그 소셜 계정이 연동된 것으로 기록된다")
-    void socialSignup_recordsLink() {
+    @DisplayName("[법] 처음 온 소셜 사용자는 계정을 만들지 않고, 소셜 신원을 담은 가입 토큰만 준다(쿠키·토큰 발급 없음)")
+    void firstSocialLogin_returnsSignupToken() {
         when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(null);
-        when(userDao.findByEmail(KAKAO_EMAIL)).thenReturn(existing("USER"));
-        when(authService.issueTokens(any())).thenReturn(new HashMap<>());
 
-        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
+        Map<String, Object> res = socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "카카오닉");
 
-        verify(userDao).insertUser(any());
+        assertThat(res).containsEntry("signupRequired", true).containsEntry("provider", "KAKAO")
+                .containsEntry("suggestedNickname", "카카오닉").doesNotContainKeys("accessToken", "refreshToken");
+        var claims = jwtUtil.parseSocialSignup((String) res.get("signupToken"));
+        assertThat(claims.getSubject()).isEqualTo(KAKAO_EMAIL);
+        assertThat(claims.get(JwtUtil.CLAIM_PROVIDER_USER_ID, String.class)).isEqualTo("123");
+        verify(userDao, never()).insertUser(any());
+        verify(userSocialDao, never()).insertSocial(any());
+        verify(authService, never()).issueTokens(any());
+    }
+
+    private String signupToken() {
+        return jwtUtil.generateSocialSignupToken("KAKAO", "123", KAKAO_EMAIL);
+    }
+
+    private void stubCert(String birth) throws Exception {
+        when(portoneService.getCertification("imp_1")).thenReturn(Map.of("name", "홍길동", "phone", "010-1234-5678", "birth", birth));
+    }
+
+    @Test
+    @DisplayName("소셜 가입: 본인인증 이름·전화번호와 고른 닉네임으로 계정을 만들고, 인증 사용 기록·연동을 남긴 뒤 로그인시킨다")
+    void socialSignup_createsUserAndLink() throws Exception {
+        stubCert("1990-01-01");
+        UserDto saved = existing("USER");
+        org.mockito.Mockito.doAnswer(inv -> { ((UserDto) inv.getArgument(0)).setUserId(7); return 1; }).when(userDao).insertUser(any());
+        when(userDao.findByEmail(KAKAO_EMAIL)).thenReturn(saved);
+        when(authService.issueTokens(saved)).thenReturn(new HashMap<>(Map.of("accessToken", "a", "refreshToken", "r", "nickname", "개미")));
+
+        assertThat(socialLoginService.socialSignup(signupToken(), "imp_1", "개미")).containsEntry("accessToken", "a");
+
+        verify(userDao).insertUser(argThat((UserDto u) -> KAKAO_EMAIL.equals(u.getEmail()) && "홍길동".equals(u.getName())
+                && "01012345678".equals(u.getPhone()) && "개미".equals(u.getNickname())));
+        verify(userDao).updateEmailVerified(7);
+        verify(identityService).consumeCertification("imp_1", 7, "SIGNUP");
         verify(userSocialDao).insertSocial(argThat((UserSocialDto d) ->
-                d.getUserId() == 7 && "KAKAO".equals(d.getProvider()) && KAKAO_EMAIL.equals(d.getProviderEmail())
-                        && "123".equals(d.getProviderUserId())));
+                d.getUserId() == 7 && "KAKAO".equals(d.getProvider()) && "123".equals(d.getProviderUserId())));
+    }
+
+    @Test
+    @DisplayName("[법] 소셜 가입: 만 14세 미만이면 403 이고 아무것도 저장하지 않는다")
+    void socialSignup_under14_rejected() throws Exception {
+        stubCert(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString());
+
+        assertThatThrownBy(() -> socialLoginService.socialSignup(signupToken(), "imp_1", "개미"))
+                .hasMessage("만 14세 미만은 가입할 수 없습니다.")
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(userDao, never()).findActiveMemberByIdentity(anyString(), anyString());
+        verify(userDao, never()).insertUser(any());
+        verify(identityService, never()).consumeCertification(anyString(), org.mockito.ArgumentMatchers.anyInt(), anyString());
+    }
+
+    @Test
+    @DisplayName("소셜 가입: 같은 이름·휴대폰의 회원이 있으면 만들지 않고 가린 이메일로 안내한다")
+    void socialSignup_existingMember() throws Exception {
+        stubCert("1990-01-01");
+        UserIdentityResultDto found = new UserIdentityResultDto();
+        found.setEmail("hong@naver.com");
+        when(userDao.findActiveMemberByIdentity("홍길동", "01012345678")).thenReturn(found);
+
+        assertThat(socialLoginService.socialSignup(signupToken(), "imp_1", "개미"))
+                .containsEntry("existingMember", true).containsEntry("existingProvider", "EMAIL")
+                .containsEntry("existingMaskedEmail", "ho***@naver.com");
+        verify(userDao, never()).insertUser(any());
+    }
+
+    @Test
+    @DisplayName("소셜 가입: 만료·위조 토큰은 PortOne 조회 전에 410, 닉네임 형식이 틀리면 400")
+    void socialSignup_badTokenOrNickname() throws Exception {
+        assertThatThrownBy(() -> socialLoginService.socialSignup(
+                new JwtUtil("other-access-secret-key-for-testing-only-32chars!", "other-refresh-secret-key-for-testing-only-32chars")
+                        .generateSocialSignupToken("KAKAO", "123", KAKAO_EMAIL), "imp_1", "개미"))
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.GONE);
+        assertThatThrownBy(() -> socialLoginService.socialSignup(jwtUtil.generateVerifyToken(KAKAO_EMAIL), "imp_1", "개미"))
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.GONE);
+        assertThatThrownBy(() -> socialLoginService.socialSignup(signupToken(), "imp_1", "a"))
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verify(portoneService, never()).getCertification(anyString());
+    }
+
+    @Test
+    @DisplayName("소셜 가입: 이미 가입된 소셜 계정·이메일이거나 닉네임이 겹치면 409")
+    void socialSignup_conflicts() throws Exception {
+        stubCert("1990-01-01");
+        when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(existing("USER")).thenReturn(null);
+        when(userDao.checkNicknameExists("개미")).thenReturn(1);
+
+        for (String expected : new String[] { "이미 가입된 계정입니다. 소셜 로그인을 다시 해주세요.", "이미 사용 중인 닉네임입니다." })
+            assertThatThrownBy(() -> socialLoginService.socialSignup(signupToken(), "imp_1", "개미"))
+                    .hasMessage(expected)
+                    .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        verify(userDao, never()).insertUser(any());
     }
 
     @Test
@@ -205,13 +298,13 @@ class SocialLoginServiceTest {
 
     @Test
     @DisplayName("[보안] 소셜 가입 비밀번호는 가입 시각으로 만들지 않는다(추측 불가)")
-    void socialSignup_passwordNotTimeBased() {
-        when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(null);
+    void socialSignup_passwordNotTimeBased() throws Exception {
+        stubCert("1990-01-01");
         when(userDao.findByEmail(KAKAO_EMAIL)).thenReturn(existing("USER"));
         when(authService.issueTokens(any())).thenReturn(new HashMap<>());
         long before = System.currentTimeMillis();
 
-        socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉");
+        socialLoginService.socialSignup(signupToken(), "imp_1", "개미");
 
         long after = System.currentTimeMillis();
         org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder encoder =
@@ -275,12 +368,11 @@ class SocialLoginServiceTest {
 
     @Test
     @DisplayName("새 회원을 만든 뒤 연동 기록 저장이 실패하면 트랜잭션을 롤백한다(연동 없는 회원이 남지 않는다)")
-    void socialSignup_rollsBackWhenLinkFails() {
-        when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(null);
-        when(userDao.findByEmail(KAKAO_EMAIL)).thenReturn(existing("USER"));
+    void socialSignup_rollsBackWhenLinkFails() throws Exception {
+        stubCert("1990-01-01");
         org.mockito.Mockito.doThrow(new RuntimeException("db down")).when(userSocialDao).insertSocial(any());
 
-        assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉")).hasMessage("db down");
+        assertThatThrownBy(() -> socialLoginService.socialSignup(signupToken(), "imp_1", "개미")).hasMessage("db down");
 
         verify(userDao).insertUser(any());
         verify(txManager).rollback(any());

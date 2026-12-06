@@ -113,7 +113,7 @@ class RefreshCookieTest {
     @Test
     @DisplayName("[보안] 소셜 code 교환은 JSON POST 로만 받아 쿠키를 준다(GET 링크로 공격자 계정 쿠키를 심는 로그인 CSRF 차단)")
     void socialExchangeOnlyJsonPost() throws Exception {
-        when(socialLoginService.kakaoLogin("c1")).thenReturn(tokens());
+        when(socialLoginService.kakaoLogin("c1")).thenReturn(new HashMap<>(tokens()));
 
         mockMvc.perform(post("/api/auth/kakao/exchange").contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"c1\"}"))
                 .andExpect(status().isOk())

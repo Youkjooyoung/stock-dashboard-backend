@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.stock.dashboard.security.JwtUtil;
 import com.stock.dashboard.service.EmailService;
 import com.stock.dashboard.service.PortoneService;
 
@@ -43,6 +44,7 @@ class AuthCertifyIntegrationTest {
 
     @Autowired private MockMvc      mockMvc;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private JwtUtil      jwtUtil;
 
     @MockitoBean private PortoneService portoneService;
     // 가입 성공 경로가 인증 메일을 보내지 않게 한다.
@@ -161,6 +163,58 @@ class AuthCertifyIntegrationTest {
                 .andExpect(jsonPath("$.phone").value(CERT_PHONE_NORM));
     }
 
+    @Test
+    @DisplayName("[법] 소셜 첫 가입: 만 14세 미만은 403 이고 아무것도 저장하지 않는다. 성인은 계정·연동이 만들어지고 쿠키로 로그인된다")
+    void socialSignup_flow() throws Exception {
+        String token = jwtUtil.generateSocialSignupToken("KAKAO", "4001", "kid@test.com");
+        String kidImp = "imp_skid" + System.nanoTime();
+        when(portoneService.getCertification(eq(kidImp))).thenReturn(Map.of(
+                "name", CERT_NAME, "phone", CERT_PHONE, "birth", turned13Today()));
+        mockMvc.perform(post("/api/auth/social/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(socialBody(token, kidImp, "개미키즈")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isZero();
+
+        String adultImp = "imp_sadult" + System.nanoTime();
+        stubCert(adultImp);
+        mockMvc.perform(post("/api/auth/social/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(socialBody(token, adultImp, "개미성인")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("개미성인"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("Set-Cookie", Matchers.containsString("refresh_token=")));
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT U.NAME, U.PHONE, U.NICKNAME, U.EMAIL_VERIFIED, S.PROVIDER, S.PROVIDER_USER_ID FROM USERS U "
+                + "JOIN USER_SOCIAL S ON S.USER_ID = U.USER_ID WHERE U.EMAIL = 'kid@test.com'");
+        org.assertj.core.api.Assertions.assertThat(row).containsEntry("NAME", CERT_NAME).containsEntry("PHONE", CERT_PHONE_NORM)
+                .containsEntry("NICKNAME", "개미성인").containsEntry("EMAIL_VERIFIED", "Y")
+                .containsEntry("PROVIDER", "KAKAO").containsEntry("PROVIDER_USER_ID", "4001");
+
+        // 같은 사람이 다시 가입하려 하면 계정을 더 만들지 않고 기존 회원을 알려 준다(쿠키 없음).
+        String againImp = "imp_sagain" + System.nanoTime();
+        stubCert(againImp);
+        mockMvc.perform(post("/api/auth/social/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(socialBody(jwtUtil.generateSocialSignupToken("GOOGLE", "g-1", "other@test.com"), againImp, "개미둘째")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.existingMember").value(true))
+                .andExpect(jsonPath("$.existingProvider").value("KAKAO"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist("Set-Cookie"));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isEqualTo(1);
+
+        // 위조·만료 토큰은 410
+        mockMvc.perform(post("/api/auth/social/signup").contentType(MediaType.APPLICATION_JSON)
+                        .content(socialBody(new JwtUtil("other-access-secret-key-for-testing-only-32chars!", "other-refresh-secret-key-for-testing-only-32chars")
+                                .generateSocialSignupToken("KAKAO", "4001", "kid@test.com"), "imp_any", "개미셋째")))
+                .andExpect(status().isGone());
+    }
+
+    private static String socialBody(String token, String impUid, String nickname) {
+        return "{\"signupToken\":\"" + token + "\",\"impUid\":\"" + impUid + "\",\"nickname\":\"" + nickname + "\"}";
+    }
+
     // 오늘 만 13세가 된 생일(한국 날짜 기준)
     private static String turned13Today() {
         return java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString();
@@ -172,7 +226,7 @@ class AuthCertifyIntegrationTest {
     }
 
     @Test
-    @DisplayName("[법] 만 14세 미만 인증 결과면 /certify 는 400 과 안내 문구")
+    @DisplayName("[법] 만 14세 미만 인증 결과면 /certify 는 403 과 안내 문구")
     void certify_under14_rejected() throws Exception {
         when(portoneService.getCertification(eq("imp_kid1"))).thenReturn(Map.of(
                 "name", CERT_NAME, "phone", CERT_PHONE, "birth", turned13Today()));
@@ -180,12 +234,12 @@ class AuthCertifyIntegrationTest {
         mockMvc.perform(post("/api/auth/certify")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"impUid\":\"imp_kid1\"}"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
     }
 
     @Test
-    @DisplayName("[법] /signup 은 만 14세 미만이면 400 으로 막고, 성인은 기존대로 가입된다")
+    @DisplayName("[법] /signup 은 만 14세 미만이면 403 으로 막고, 성인은 기존대로 가입된다")
     void signup_ageCheck() throws Exception {
         String kidImp = "imp_kid" + System.nanoTime();
         when(portoneService.getCertification(eq(kidImp))).thenReturn(Map.of(
@@ -193,7 +247,7 @@ class AuthCertifyIntegrationTest {
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(signupBody(kidImp)))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isZero();
 
