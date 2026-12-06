@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -59,7 +60,7 @@ class IdentityServiceTest {
     @BeforeEach
     void setUp() {
         // getUser() 는 진짜 UserService 로 확인한다(userDao 목을 그대로 쓴다).
-        UserService userService = new UserService(validator, stockDao, userDao, userSocialDao, s3Service);
+        UserService userService = new UserService(validator, stockDao, userDao, userSocialDao, s3Service, mock(KakaoUnlinkClient.class));
         identityService = new IdentityService(certificationUseDao, emailService, validator, jwtUtil,
                 portoneService, refreshTokenDao, userDao, userService, txManager);
     }

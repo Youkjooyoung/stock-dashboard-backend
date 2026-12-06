@@ -24,6 +24,7 @@ DATA_API_SERVICE_KEY=change-me
 KAKAO_CLIENT_ID=change-me
 KAKAO_CLIENT_SECRET=change-me
 KAKAO_REDIRECT_URI=http://localhost:5173/oauth/kakao
+KAKAO_ADMIN_KEY=change-me
 
 NAVER_CLIENT_ID=change-me
 NAVER_CLIENT_SECRET=change-me

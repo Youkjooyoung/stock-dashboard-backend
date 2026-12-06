@@ -113,7 +113,7 @@ class ReviewNitRegressionTest {
         when(s3.upload(any(), anyString(), anyString(), anyString())).thenReturn("https://new");
         when(userDao.updateProfileImageUrl(1L, "https://new", "https://old")).thenReturn(1);
         doThrow(new RuntimeException("s3 down")).when(s3).delete("https://old");
-        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3);
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3, mock(KakaoUnlinkClient.class));
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
         assertThat(service.updateProfileImage(1L, new MockMultipartFile("file", "a.png", "image/png", png))).isEqualTo("https://new");
@@ -127,7 +127,7 @@ class ReviewNitRegressionTest {
         S3Service s3 = mock(S3Service.class);
         when(userDao.findProfileImageUrl(1L)).thenReturn("https://old");
         when(s3.upload(any(), anyString(), anyString(), anyString())).thenReturn("https://new");
-        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3);
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3, mock(KakaoUnlinkClient.class));
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
         assertThatThrownBy(() -> service.updateProfileImage(1L, new MockMultipartFile("file", "a.png", "image/png", png)))
@@ -145,7 +145,7 @@ class ReviewNitRegressionTest {
         me.setNickname("ant");
         when(userDao.findByEmail("me@test.com")).thenReturn(me);
         when(userDao.checkNicknameExists("ANT")).thenReturn(1);
-        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), mock(S3Service.class));
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), mock(S3Service.class), mock(KakaoUnlinkClient.class));
 
         service.updateNickname("me@test.com", "ANT");
 
@@ -154,7 +154,7 @@ class ReviewNitRegressionTest {
     }
 
     @Test
-    @DisplayName("파기: 그사이 복구된 회원(0행)은 사진을 지우지 않고, 지운 회원의 사진은 커밋 뒤에만 지운다")
+    @DisplayName("파기: 그사이 복구된 회원(0행)은 사진을 지우지 않고, 지운 회원의 사진·카카오 연결 끊기는 커밋 뒤에만 한다")
     void purge_deletesImageOnlyAfterCommit() {
         UserDao userDao = mock(UserDao.class);
         S3Service s3 = mock(S3Service.class);
@@ -162,7 +162,13 @@ class ReviewNitRegressionTest {
         when(userDao.findProfileImageUrl(2)).thenReturn("https://img2");
         when(userDao.hardDeleteUser(1)).thenReturn(0);
         when(userDao.hardDeleteUser(2)).thenReturn(1);
-        AccountPurgeService service = new AccountPurgeService(s3, userDao, mock(ImageDao.class), mock(AttachmentService.class));
+        UserSocialDao socialDao = mock(UserSocialDao.class);
+        KakaoUnlinkClient kakao = mock(KakaoUnlinkClient.class);
+        com.stock.dashboard.dto.UserSocialDto kakaoLink = new com.stock.dashboard.dto.UserSocialDto();
+        kakaoLink.setProvider("KAKAO");
+        kakaoLink.setProviderUserId("4002");
+        when(socialDao.selectByUserId(2)).thenReturn(java.util.List.of(kakaoLink));
+        AccountPurgeService service = new AccountPurgeService(s3, userDao, mock(ImageDao.class), mock(AttachmentService.class), socialDao, kakao);
 
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -171,8 +177,10 @@ class ReviewNitRegressionTest {
 
             service.purge(user(2, "b@test.com"));
             verify(s3, never()).delete(anyString());
+            verify(kakao, never()).unlinkIfKakao(anyString(), anyString());   // 카카오 연결 끊기도 커밋 뒤에만
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
             verify(s3).delete("https://img2");
+            verify(kakao).unlinkIfKakao("KAKAO", "4002");
             verify(s3, never()).delete("https://img1");
         } finally {
             TransactionSynchronizationManager.clearSynchronization();

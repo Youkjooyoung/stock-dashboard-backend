@@ -34,6 +34,7 @@ public class UserService {
     private final UserDao        userDao;
     private final UserSocialDao  userSocialDao;
     private final S3Service      s3Service;
+    private final KakaoUnlinkClient kakaoUnlink;
 
     private static final long MAX_PROFILE_IMAGE_BYTES = 5L * 1024 * 1024;
 
@@ -112,11 +113,14 @@ public class UserService {
         String target = provider.toUpperCase();
         // 메일 인증을 안 한 회원은 비밀번호로 들어올 수 없다. 마지막 소셜 연동까지 끊으면 다시 들어올 방법이 없었다
         // (본인인증으로 NAME 이 채워진 미인증 회원은 소셜 로그인도 "메일 인증 먼저"로 막힌다).
+        List<UserSocialDto> links = userSocialDao.selectByUserId(user.getUserId());
         boolean hasOtherLogin = "Y".equals(user.getEmailVerified())
-                || userSocialDao.selectByUserId(user.getUserId()).stream().anyMatch(s -> !target.equals(s.getProvider()));
+                || links.stream().anyMatch(s -> !target.equals(s.getProvider()));
         if (!hasOtherLogin)
             throw new BusinessException(HttpStatus.CONFLICT, "다른 로그인 수단이 없어 연동을 해제할 수 없습니다. 이메일 인증을 먼저 완료해주세요.");
         userSocialDao.deleteSocial(user.getUserId(), target);
+        links.stream().filter(s -> target.equals(s.getProvider()))
+                .forEach(s -> kakaoUnlink.unlinkIfKakao(s.getProvider(), s.getProviderUserId()));
     }
 
     public long getUserId(String email) {

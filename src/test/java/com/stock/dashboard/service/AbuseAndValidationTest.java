@@ -50,7 +50,7 @@ class AbuseAndValidationTest {
     class ImageTest {
         private final UserService userService = new UserService(
                 mock(InputValidator.class), mock(StockDao.class), mock(UserDao.class),
-                mock(UserSocialDao.class), mock(S3Service.class));
+                mock(UserSocialDao.class), mock(S3Service.class), mock(KakaoUnlinkClient.class));
 
         @Test
         @DisplayName("SVG 는 Content-Type 이 image/svg+xml 이어도 거부한다(저장형 XSS)")
@@ -138,7 +138,7 @@ class AbuseAndValidationTest {
         private final UserDao userDao = mock(UserDao.class);
         private final PriceAlertService service =
                 new PriceAlertService(alertDao, mock(SimpMessagingTemplate.class), stockDao, userDao,
-                        new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
+                        new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class), mock(KakaoUnlinkClient.class)));
 
         private PriceAlertDto alert(String type, String ticker, long price) {
             PriceAlertDto dto = new PriceAlertDto();
@@ -155,7 +155,7 @@ class AbuseAndValidationTest {
         void checkAlerts_sendsOnlyWhenRowChanged() {
             SimpMessagingTemplate messaging = mock(SimpMessagingTemplate.class);
             PriceAlertService alertService = new PriceAlertService(alertDao, messaging, stockDao, userDao,
-                    new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
+                    new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class), mock(KakaoUnlinkClient.class)));
             PriceAlertDto gone = alert("ABOVE", "005930", 1000);
             gone.setAlertId(1); gone.setUserEmail("a@test.com"); gone.setItemId(7);
             PriceAlertDto live = alert("ABOVE", "005930", 1000);
@@ -226,8 +226,9 @@ class AbuseAndValidationTest {
     class UnlinkTest {
         private final UserDao userDao = mock(UserDao.class);
         private final UserSocialDao socialDao = mock(UserSocialDao.class);
+        private final KakaoUnlinkClient kakao = mock(KakaoUnlinkClient.class);
         private final UserService userService = new UserService(
-                mock(InputValidator.class), mock(StockDao.class), userDao, socialDao, mock(S3Service.class));
+                mock(InputValidator.class), mock(StockDao.class), userDao, socialDao, mock(S3Service.class), kakao);
 
         private com.stock.dashboard.dto.UserSocialDto link(String provider) {
             com.stock.dashboard.dto.UserSocialDto s = new com.stock.dashboard.dto.UserSocialDto();
@@ -266,6 +267,26 @@ class AbuseAndValidationTest {
             userService.unlinkSocial("me@test.com", "google");
             verify(socialDao).deleteSocial(10, "GOOGLE");
         }
+
+        @Test
+        @DisplayName("카카오 연동을 해제하면 지운 뒤 카카오 연결 끊기도 부른다(카카오 정책), 다른 연동은 건드리지 않는다")
+        void unlink_callsKakaoUnlink() {
+            UserDto u = user(9, "me@test.com", "USER");
+            u.setEmailVerified("Y");
+            when(userDao.findByEmail("me@test.com")).thenReturn(u);
+            com.stock.dashboard.dto.UserSocialDto kakaoLink = link("KAKAO");
+            kakaoLink.setProviderUserId("4001");
+            com.stock.dashboard.dto.UserSocialDto googleLink = link("GOOGLE");
+            googleLink.setProviderUserId("g-1");
+            when(socialDao.selectByUserId(9)).thenReturn(java.util.List.of(kakaoLink, googleLink));
+
+            userService.unlinkSocial("me@test.com", "kakao");
+
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(socialDao, kakao);
+            order.verify(socialDao).deleteSocial(9, "KAKAO");
+            order.verify(kakao).unlinkIfKakao("KAKAO", "4001");
+            verify(kakao, never()).unlinkIfKakao("GOOGLE", "g-1");
+        }
     }
 
     @Nested
@@ -275,7 +296,7 @@ class AbuseAndValidationTest {
         private final UserDao userDao = mock(UserDao.class);
         private final StockDao stockDao = mock(StockDao.class);
         private final PortfolioService service = new PortfolioService(portfolioDao, stockDao, userDao,
-                new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class)));
+                new UserService(mock(InputValidator.class), stockDao, userDao, mock(UserSocialDao.class), mock(S3Service.class), mock(KakaoUnlinkClient.class)));
 
         private void stubSamsung() {
             StockItemDto samsung = new StockItemDto();
