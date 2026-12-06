@@ -96,9 +96,9 @@ public class IdentityService {
 
     /** 로그인한 사용자의 비밀번호 변경. 5분 안에 받은 본인인증 토큰(verifyToken)이 있어야 한다. */
     public void changePassword(String email, String verifyToken, String newPassword) {
-        requireVerifyToken(verifyToken);
+        String tokenEmail = requireVerifyToken(verifyToken);
         validator.validatePassword(newPassword);
-        UserDto user = getVerifiedUser(email, verifyToken);
+        UserDto user = getVerifiedUser(email, tokenEmail);
         user.setPassword(passwordEncoder.encode(newPassword));
         userDao.updatePassword(user);
         // 비밀번호를 바꾸면 다른 기기의 로그인(리프레시 토큰)을 끊는다. 이 기기는 다시 로그인한다.
@@ -114,8 +114,8 @@ public class IdentityService {
      */
     @Transactional
     public void deleteAccount(String email, String verifyToken, String deleteReason) {
-        requireVerifyToken(verifyToken);
-        UserDto user = getVerifiedUser(email, verifyToken);
+        String tokenEmail = requireVerifyToken(verifyToken);
+        UserDto user = getVerifiedUser(email, tokenEmail);
         if ("ADMIN".equals(user.getRole()))
             throw new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 탈퇴할 수 없습니다.");
         refreshTokenDao.deleteByUserId(user.getUserId());
@@ -215,19 +215,22 @@ public class IdentityService {
         return elapsedMs <= Duration.ofDays(RECOVERY_DAYS).toMillis();
     }
 
-    private void requireVerifyToken(String verifyToken) {
+    /** 본인인증 토큰을 검사하고 그 토큰의 이메일을 돌려준다. */
+    private String requireVerifyToken(String verifyToken) {
         if (verifyToken == null || verifyToken.isBlank()) {
             throw new BusinessException("본인인증이 필요합니다.");
         }
-        if (!jwtUtil.validateVerifyToken(verifyToken)) {
+        String tokenEmail = jwtUtil.getEmailFromVerifyToken(verifyToken);
+        if (tokenEmail == null) {
             throw new BusinessException("본인인증이 만료되었습니다. 다시 인증해주세요.");
         }
+        return tokenEmail;
     }
 
     // 본인인증 토큰은 로그인한 본인의 것이어야 한다(남이 받은 토큰으로 내 계정을 바꾸지 못하게).
-    private UserDto getVerifiedUser(String email, String verifyToken) {
+    private UserDto getVerifiedUser(String email, String tokenEmail) {
         UserDto user = userService.getUser(email);
-        if (!user.getEmail().equals(jwtUtil.getEmailFromVerifyToken(verifyToken))) {
+        if (!user.getEmail().equals(tokenEmail)) {
             throw new BusinessException("본인인증 정보가 일치하지 않습니다.");
         }
         return user;

@@ -5,19 +5,23 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 키(사용자·이메일 등)별로 최근 window 동안 max 번까지만 허용하는 제한기.
- * 서버 한 대(메모리) 기준이다. 키는 실제 회원처럼 개수가 정해진 값만 넣는다(아무 문자열이나 넣으면 메모리가 늘어난다).
+ * 키(사용자·이메일 등)별로 최근 window 동안 max 번까지만 허용하는 제한기. 서버 한 대(메모리) 기준이다.
+ * 기록이 모두 만료된 키는 지운다. 키마다 ConcurrentHashMap.compute 로 처리해, 지우는 중인 키에 기록이 끼어들지 않는다.
  */
 public class RequestLimiter {
+
+    // 이 횟수마다 tryAcquire 가 전체 키를 훑어 만료된 키를 지운다(IP·이메일처럼 끝없이 바뀌는 키 대비).
+    static final int SWEEP_EVERY = 1_000;
 
     private final int      max;
     private final Duration window;
     private final Clock    clock;
-    private final Map<String, Deque<Instant>> usage = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Deque<Instant>> usage = new ConcurrentHashMap<>();
+    private final AtomicInteger calls = new AtomicInteger();
 
     public RequestLimiter(int max, Duration window, Clock clock) {
         this.max = max;
@@ -29,56 +33,69 @@ public class RequestLimiter {
         return max;
     }
 
-    /** 최근 window 동안 기록된 횟수. 비었으면 키를 지워 메모리가 계속 늘지 않게 한다. */
+    /** 최근 window 동안 기록된 횟수. */
     public int count(String key) {
-        Deque<Instant> calls = usage.get(key);
-        if (calls == null) return 0;
-        Instant windowStart = clock.instant().minus(window);
-        synchronized (calls) {
-            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
-                calls.pollFirst();
-            }
-            if (calls.isEmpty()) usage.remove(key, calls);
-            return calls.size();
-        }
+        int[] size = {0};
+        usage.computeIfPresent(key, (k, q) -> {
+            prune(q, clock.instant());
+            size[0] = q.size();
+            return q.isEmpty() ? null : q;
+        });
+        return size[0];
     }
 
     /** 한도에 걸린 키가 다시 허용되기까지 남은 시간. 한도 미만이면 0. */
     public Duration retryAfter(String key) {
-        Deque<Instant> calls = usage.get(key);
-        if (calls == null) return Duration.ZERO;
         Instant now = clock.instant();
-        Instant windowStart = now.minus(window);
-        synchronized (calls) {
-            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
-                calls.pollFirst();
-            }
-            if (calls.size() < max) return Duration.ZERO;
-            return Duration.between(now, calls.peekFirst().plus(window));
-        }
+        Duration[] left = {Duration.ZERO};
+        usage.computeIfPresent(key, (k, q) -> {
+            prune(q, now);
+            if (q.size() >= max) left[0] = Duration.between(now, q.peekFirst().plus(window));
+            return q.isEmpty() ? null : q;
+        });
+        return left[0];
     }
 
     /** 허용되면 기록하고 true, 한도를 넘었으면 false. */
     public boolean tryAcquire(String key) {
         Instant now = clock.instant();
-        Instant windowStart = now.minus(window);
-        Deque<Instant> calls = usage.computeIfAbsent(key, k -> new ArrayDeque<>());
-        synchronized (calls) {
-            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
-                calls.pollFirst();
+        if (calls.incrementAndGet() % SWEEP_EVERY == 0) sweep(now);
+        boolean[] ok = {false};
+        usage.compute(key, (k, q) -> {
+            if (q == null) q = new ArrayDeque<>();
+            prune(q, now);
+            if (q.size() < max) {
+                q.addLast(now);
+                ok[0] = true;
             }
-            if (calls.size() >= max) return false;
-            calls.addLast(now);
-            return true;
+            return q.isEmpty() ? null : q;
+        });
+        return ok[0];
+    }
+
+    /** 방금 tryAcquire 로 남긴 기록 하나를 되돌린다(예: 로그인 성공·메일 발송 실패는 횟수에 넣지 않는다). */
+    public void release(String key) {
+        usage.computeIfPresent(key, (k, q) -> {
+            q.pollLast();
+            return q.isEmpty() ? null : q;
+        });
+    }
+
+    int keyCount() {
+        return usage.size();
+    }
+
+    private void sweep(Instant now) {
+        for (String key : usage.keySet()) {
+            usage.computeIfPresent(key, (k, q) -> {
+                prune(q, now);
+                return q.isEmpty() ? null : q;
+            });
         }
     }
 
-    /** 방금 tryAcquire 로 남긴 기록 하나를 되돌린다(예: 로그인 성공은 실패 횟수에 넣지 않는다). */
-    public void release(String key) {
-        Deque<Instant> calls = usage.get(key);
-        if (calls == null) return;
-        synchronized (calls) {
-            calls.pollLast();
-        }
+    private void prune(Deque<Instant> q, Instant now) {
+        Instant windowStart = now.minus(window);
+        while (!q.isEmpty() && !q.peekFirst().isAfter(windowStart)) q.pollFirst();
     }
 }

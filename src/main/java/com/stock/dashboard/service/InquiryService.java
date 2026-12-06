@@ -166,6 +166,7 @@ public class InquiryService {
         try {
             emailService.sendInquiryAnsweredEmail(inquiry.getUserEmail(), inquiry.getTitle());
         } catch (Exception e) {
+            notifyLimiter.release(String.valueOf(inquiryId)); // 다음 답변 저장 때 다시 보낼 수 있게
             log.warn("[문의] 답변 알림 메일 발송 실패: inquiryId={}, {}", inquiryId, e.getMessage());
         }
     }

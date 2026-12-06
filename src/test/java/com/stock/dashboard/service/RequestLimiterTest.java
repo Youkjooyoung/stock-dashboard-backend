@@ -26,4 +26,29 @@ class RequestLimiterTest {
         assertThat(limiter.retryAfter("k")).isZero();
         assertThat(limiter.retryAfter("none")).isZero();
     }
+
+    @Test
+    @DisplayName("만료된 키는 주기적으로 지워져 한 번씩만 온 키(IP·이메일)가 쌓이지 않는다")
+    void sweepsExpiredKeys() {
+        AiUsageLimiterTest.MovableClock clock = new AiUsageLimiterTest.MovableClock();
+        RequestLimiter limiter = new RequestLimiter(5, Duration.ofMinutes(1), clock);
+
+        for (int i = 0; i < RequestLimiter.SWEEP_EVERY - 1; i++) limiter.tryAcquire("ip-" + i);
+        assertThat(limiter.keyCount()).isEqualTo(RequestLimiter.SWEEP_EVERY - 1);
+
+        clock.advance(Duration.ofMinutes(2));
+        limiter.tryAcquire("new");
+        assertThat(limiter.keyCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("release 로 마지막 기록을 되돌리면 다시 허용되고, 비면 키가 지워진다")
+    void releaseFreesSlot() {
+        RequestLimiter limiter = new RequestLimiter(1, Duration.ofHours(1), new AiUsageLimiterTest.MovableClock());
+        assertThat(limiter.tryAcquire("u")).isTrue();
+        assertThat(limiter.tryAcquire("u")).isFalse();
+        limiter.release("u");
+        assertThat(limiter.keyCount()).isZero();
+        assertThat(limiter.tryAcquire("u")).isTrue();
+    }
 }

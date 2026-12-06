@@ -45,7 +45,9 @@ public interface UserDao {
 
 	String findProfileImageUrl(long userId);
 
-	void updateProfileImageUrl(@Param("userId") long userId, @Param("imageUrl") String imageUrl);
+	Integer lockUser(@Param("userId") int userId);
+
+	int updateProfileImageUrl(@Param("userId") long userId, @Param("imageUrl") String imageUrl, @Param("expected") String expected);
 
 	UserDto findByEmailIncludeDeleted(String email);
 

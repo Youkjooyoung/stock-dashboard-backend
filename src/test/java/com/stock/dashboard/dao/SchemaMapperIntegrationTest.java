@@ -186,14 +186,14 @@ class SchemaMapperIntegrationTest {
     void adminActions_skipDeletedUsers() {
         int userId = newUser("d");
         jdbc().update("UPDATE USERS SET ACCOUNT_LOCKED = 'Y' WHERE USER_ID = ?", userId);
-        Number lockedBefore = (Number) adminDao.selectStats().get("lockedUsers");
+        Number lockedBefore = (Number) adminDao.selectStats(new java.util.Date()).get("lockedUsers");
 
         userDao.softDeleteUser(userId, "test");
         sqlSession.clearCache();
 
         assertThat(adminDao.unlockAccount(userId)).isZero();
         assertThat(adminDao.updateUserRole(userId, "ADMIN")).isZero();
-        assertThat(((Number) adminDao.selectStats().get("lockedUsers")).longValue()).isEqualTo(lockedBefore.longValue() - 1);
+        assertThat(((Number) adminDao.selectStats(new java.util.Date()).get("lockedUsers")).longValue()).isEqualTo(lockedBefore.longValue() - 1);
     }
 
     private StockPriceDto price(String ticker, String name, String market, String basDt) {
@@ -302,8 +302,31 @@ class SchemaMapperIntegrationTest {
 
         assertThat(imageDao.deleteInquiryImages(List.of(images.get(1).getImageId()))).isEqualTo(1);
         userDao.softDeleteUser(userId, "test");
+        assertThat(inquiryDao.selectAll(null, "BUG")).extracting(InquiryDto::getInquiryId).doesNotContain(q.getInquiryId());
         jdbc().update("DELETE FROM USERS WHERE USER_ID = ?", userId);
         assertThat(jdbc().queryForObject("SELECT COUNT(*) FROM INQUIRY_IMAGE WHERE S3_KEY = ?", Integer.class, key)).isZero();
+    }
+
+    @Test
+    @DisplayName("프로필 사진은 읽은 값이 그대로일 때만 바뀌고(NULL 포함), 회원 행 잠금은 USER_ID 를 돌려준다")
+    void profileImageCompareAndSet() {
+        int userId = newUser("pf");
+        assertThat(userDao.updateProfileImageUrl(userId, "https://a", null)).isEqualTo(1);
+        assertThat(userDao.updateProfileImageUrl(userId, "https://b", null)).isZero();
+        assertThat(userDao.updateProfileImageUrl(userId, "https://b", "https://a")).isEqualTo(1);
+        assertThat(userDao.findProfileImageUrl(userId)).isEqualTo("https://b");
+        assertThat(userDao.lockUser(userId)).isEqualTo(userId);
+    }
+
+    @Test
+    @DisplayName("관리자 통계: 오늘 가입자는 넘겨준 오늘 0시 이후에 가입한 회원이다")
+    void todaySignupsUsesGivenStart() {
+        newUser("ts");
+        long now = System.currentTimeMillis();
+        long sinceMinuteAgo = ((Number) adminDao.selectStats(new java.util.Date(now - 60_000)).get("todaySignups")).longValue();
+        long sinceHourLater = ((Number) adminDao.selectStats(new java.util.Date(now + 3_600_000)).get("todaySignups")).longValue();
+        assertThat(sinceMinuteAgo).isPositive();
+        assertThat(sinceHourLater).isZero();
     }
 
     @Test

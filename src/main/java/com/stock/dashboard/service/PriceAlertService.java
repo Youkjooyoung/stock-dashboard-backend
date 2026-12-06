@@ -10,6 +10,7 @@ import java.util.Map;
 
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.stock.dashboard.dao.PriceAlertDao;
 import com.stock.dashboard.dao.StockDao;
@@ -41,7 +42,11 @@ public class PriceAlertService {
     private final UserDao               userDao;
     private final UserService           userService;
 
-    /** 목표가 알림 등록. 종목 ID·이름은 요청 값이 아니라 DB 의 종목 정보로 채운다. */
+    /**
+     * 목표가 알림 등록. 종목 ID·이름은 요청 값이 아니라 DB 의 종목 정보로 채운다.
+     * 회원 행을 잠근 뒤 개수를 세서, 동시에 여러 번 보내도 상한을 넘지 않는다.
+     */
+    @Transactional
     public void addAlert(String email, PriceAlertDto dto) {
         UserDto user = userService.getUser(email);
         if (!"ABOVE".equals(dto.getAlertType()) && !"BELOW".equals(dto.getAlertType()))
@@ -50,6 +55,7 @@ public class PriceAlertService {
             throw new BusinessException("목표가가 올바르지 않습니다.");
         StockItemDto item = dto.getTicker() != null ? stockDao.selectItemByTicker(dto.getTicker()) : null;
         if (item == null) throw new BusinessException("존재하지 않는 종목입니다.");
+        userDao.lockUser(user.getUserId());
         if (alertDao.countActiveByUserId(user.getUserId()) >= MAX_ACTIVE_ALERTS)
             throw new BusinessException("알림은 최대 " + MAX_ACTIVE_ALERTS + "개까지 등록할 수 있습니다.");
 

@@ -7,7 +7,7 @@
     <select id="selectAllItems" resultType="com.stock.dashboard.dto.StockItemDto">
         SELECT ITEM_ID, TICKER, ITEM_NM, MARKET
         FROM STOCK_ITEM
-        ORDER BY ITEM_NM
+        ORDER BY ITEM_ID
     </select>
 
     <select id="selectItemByTicker" parameterType="String" resultType="com.stock.dashboard.dto.StockItemDto">

@@ -76,24 +76,18 @@ public class JwtUtil {
 		}
 	}
 
+	/** 리프레시 토큰의 이메일. 서명·만료가 맞지 않으면 null(검사와 꺼내기를 한 번에 해, 그 사이 만료로 500 이 나지 않게). */
 	public String getEmailFromRefresh(String token) {
-		return parse(token, refreshKey, null).getSubject();
+		return subjectOrNull(token, refreshKey, null);
 	}
 
+	/** 본인인증 토큰(typ=verify)의 이메일. 맞지 않으면 null. */
 	public String getEmailFromVerifyToken(String token) {
-		return parse(token, accessKey, TYPE_VERIFY).getSubject();
+		return subjectOrNull(token, accessKey, TYPE_VERIFY);
 	}
 
 	public Date getRefreshExpiredAt() {
 		return new Date(System.currentTimeMillis() + REFRESH_EXPIRATION);
-	}
-
-	public boolean validateRefreshToken(String token) {
-		return isValid(token, refreshKey, null);
-	}
-
-	public boolean validateVerifyToken(String token) {
-		return isValid(token, accessKey, TYPE_VERIFY);
 	}
 
 	public String stripBearer(String header) {
@@ -109,12 +103,11 @@ public class JwtUtil {
 		return claims;
 	}
 
-	private boolean isValid(String token, SecretKey key, String expectedType) {
+	private String subjectOrNull(String token, SecretKey key, String expectedType) {
 		try {
-			parse(token, key, expectedType);
-			return true;
+			return parse(token, key, expectedType).getSubject();
 		} catch (JwtException | IllegalArgumentException e) {
-			return false;
+			return null;
 		}
 	}
 }

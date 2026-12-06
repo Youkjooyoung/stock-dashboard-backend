@@ -373,7 +373,6 @@ class AuthServiceTest {
         }
 
         private void givenValidUser(String refreshToken) {
-            when(jwtUtil.validateRefreshToken(refreshToken)).thenReturn(true);
             when(jwtUtil.getEmailFromRefresh(refreshToken)).thenReturn("me@test.com");
             when(userDao.findByEmail("me@test.com")).thenReturn(activeUser("me@test.com", "P@ssw0rd!"));
             when(jwtUtil.generateAccessToken("me@test.com", "USER")).thenReturn("new-a");
