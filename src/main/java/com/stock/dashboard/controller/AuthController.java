@@ -62,13 +62,13 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody Map<String, String> body) throws Exception {
         authService.forgotPassword(body.get("email"));
         // 가입 여부를 알려주지 않도록 항상 같은 응답을 준다.
-        return ResponseEntity.ok(Map.of("message", "가입된 이메일이면 비밀번호 재설정 메일을 보냈습니다."));
+        return ResponseEntity.ok(Map.of("message", "가입된 이메일이면 비밀번호 재설정 메일을 보냈어요."));
     }
 
     @PostMapping("/reset-password")
     public ResponseEntity<Map<String, String>> resetPassword(@RequestBody Map<String, String> body) {
         authService.resetPassword(body.get("token"), body.get("password"));
-        return ResponseEntity.ok(Map.of("message", "비밀번호가 변경되었습니다."));
+        return ResponseEntity.ok(Map.of("message", "비밀번호를 바꿨어요."));
     }
 
     @PostMapping("/check-email")
@@ -109,7 +109,7 @@ public class AuthController {
                     + "&redirect_uri=" + redirectUri + "&response_type=code&scope=openid%20email%20profile";
             case "KAKAO"  -> "https://kauth.kakao.com/oauth/authorize?client_id=" + kakaoClientId
                     + "&redirect_uri=" + redirectUri + "&response_type=code";
-            default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
+            default -> throw new BusinessException("지원하지 않는 소셜 서비스예요.");
         };
         socialLoginService.checkLinkAllowed(email);
         String state = linkStateStore.issue(email, normalized);
@@ -123,7 +123,7 @@ public class AuthController {
             @RequestBody Map<String, String> body) throws Exception {
         OAuthLinkStateStore.LinkRequest request = linkStateStore.consume(body.get("state"));
         if (request == null || !request.email().equals(email)) {
-            throw new BusinessException("연동 요청이 만료되었거나 올바르지 않습니다. 다시 시도해주세요.");
+            throw new BusinessException("연동 요청이 만료됐거나 올바르지 않아요. 다시 시도해 주세요.");
         }
         socialLoginService.linkSocial(request.email(), request.provider(), body.get("code"));
         return ResponseEntity.ok(Map.of("success", true, "provider", request.provider().toLowerCase()));
@@ -159,7 +159,7 @@ public class AuthController {
 
     // state 는 프론트가 만들고 콜백에서 검사한다(로그인 CSRF 방지). 서버는 형식만 확인해 그대로 넘긴다.
     private static String stateParam(String state) {
-        if (!OAUTH_STATE_PATTERN.matcher(state).matches()) throw new BusinessException("잘못된 로그인 요청입니다.");
+        if (!OAUTH_STATE_PATTERN.matcher(state).matches()) throw new BusinessException("잘못된 로그인 요청이에요.");
         return "&state=" + state;
     }
 
@@ -214,20 +214,20 @@ public class AuthController {
     @PostMapping("/resend-verify")
     public ResponseEntity<Map<String, String>> resendVerify(@RequestBody Map<String, String> body) throws Exception {
         authService.resendVerifyEmail(body.get("email"));
-        return ResponseEntity.ok(Map.of("message", "인증 메일을 재발송했습니다."));
+        return ResponseEntity.ok(Map.of("message", "인증 메일을 다시 보냈어요."));
     }
 
     @PostMapping("/signup")
     public ResponseEntity<Map<String, String>> signup(@RequestBody UserSignupRequest dto) throws Exception {
         authService.signup(dto);
-        return ResponseEntity.ok(Map.of("message", "이메일 인증 메일을 발송했습니다."));
+        return ResponseEntity.ok(Map.of("message", "이메일 인증 메일을 보냈어요."));
     }
 
     @GetMapping("/verify-email")
     public ResponseEntity<Map<String, String>> verifyEmail(@RequestParam String token) {
         boolean result = authService.verifyEmail(token);
-        if (!result) return ResponseEntity.badRequest().body(Map.of("message", "유효하지 않은 토큰입니다."));
-        return ResponseEntity.ok(Map.of("message", "이메일 인증이 완료되었습니다."));
+        if (!result) return ResponseEntity.badRequest().body(Map.of("message", "인증 링크가 올바르지 않거나 만료됐어요."));
+        return ResponseEntity.ok(Map.of("message", "이메일 인증을 마쳤어요."));
     }
 
     @PostMapping("/verify-identity")

@@ -63,7 +63,7 @@ public class NewsService {
 
     public List<NewsDto> getStockNews(String query, int display, String clientIp) throws Exception {
         if (query == null || query.isBlank() || query.length() > MAX_QUERY_LENGTH)
-            throw new BusinessException("검색어는 1~" + MAX_QUERY_LENGTH + "자로 입력해주세요.");
+            throw new BusinessException("검색어는 1~" + MAX_QUERY_LENGTH + "자로 입력해 주세요.");
         int safeDisplay = Math.max(1, Math.min(display, MAX_DISPLAY));
         String key = query + "|" + safeDisplay;
         Cached cached = cache.get(key);

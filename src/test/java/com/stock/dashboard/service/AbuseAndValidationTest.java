@@ -188,7 +188,7 @@ class AbuseAndValidationTest {
         void rejectsUnknownTicker() {
             when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com", "USER"));
             assertThatThrownBy(() -> service.addAlert("me@test.com", alert("ABOVE", "ZZZZZZ", 1000)))
-                    .hasMessageContaining("존재하지 않는 종목");
+                    .hasMessageContaining("없는 종목");
         }
 
         @Test

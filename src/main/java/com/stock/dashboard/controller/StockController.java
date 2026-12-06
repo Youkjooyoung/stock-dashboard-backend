@@ -33,7 +33,7 @@ public class StockController {
         try {
             return LocalDate.parse(date, DATE_FORMATTER);
         } catch (DateTimeParseException e) {
-            throw new BusinessException("날짜는 YYYYMMDD 형식의 실제 날짜여야 합니다.");
+            throw new BusinessException("날짜는 YYYYMMDD 형식의 실제 날짜로 입력해 주세요.");
         }
     }
 
@@ -41,16 +41,16 @@ public class StockController {
         LocalDate start = parseDate(startDate);
         LocalDate end = parseDate(endDate);
         if (start.isAfter(end)) {
-            throw new BusinessException("시작일은 종료일보다 늦을 수 없습니다.");
+            throw new BusinessException("시작일은 종료일보다 늦을 수 없어요.");
         }
         if (ChronoUnit.DAYS.between(start, end) > MAX_RANGE_DAYS) {
-            throw new BusinessException("조회 기간은 최대 10년까지 선택할 수 있습니다.");
+            throw new BusinessException("조회 기간은 최대 10년까지 고를 수 있어요.");
         }
     }
 
     private static void validateTicker(String ticker) {
         if (!InputValidator.isTicker(ticker)) {
-            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
+            throw new BusinessException("종목코드 형식이 올바르지 않아요.");
         }
     }
 

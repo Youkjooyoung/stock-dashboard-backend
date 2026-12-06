@@ -53,7 +53,7 @@ public class ChatController {
     @GetMapping("/api/chat/{ticker}")
     public ResponseEntity<List<ChatMessageDto>> getHistory(@PathVariable String ticker) {
         if (!InputValidator.isTicker(ticker)) {
-            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
+            throw new BusinessException("종목코드 형식이 올바르지 않아요.");
         }
         return ResponseEntity.ok(chatDao.selectRecentMessages(ticker, HISTORY_LIMIT));
     }

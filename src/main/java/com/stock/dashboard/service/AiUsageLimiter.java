@@ -43,7 +43,7 @@ public class AiUsageLimiter {
     public void acquire(String userKey) {
         if (!limiter.tryAcquire(userKey)) {
             throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,
-                    "AI 분석은 1시간에 " + limiter.max() + "회까지 사용할 수 있습니다. 잠시 후 다시 시도해주세요.");
+                    "AI 분석은 1시간에 " + limiter.max() + "회까지 쓸 수 있어요. 잠시 후 다시 시도해 주세요.");
         }
     }
 }

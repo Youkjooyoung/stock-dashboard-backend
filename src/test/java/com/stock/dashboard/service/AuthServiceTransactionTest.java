@@ -68,7 +68,7 @@ class AuthServiceTransactionTest {
         rotated.setPrevValidUntil(new Date(System.currentTimeMillis() - 1_000)); // 30초 유예가 이미 지남
         when(refreshTokenDao.findByPrevToken("stolen-r")).thenReturn(rotated);
 
-        assertThatThrownBy(() -> authService.refresh("stolen-r")).hasMessageContaining("Refresh Token");
+        assertThatThrownBy(() -> authService.refresh("stolen-r")).hasMessageContaining("로그인 정보");
 
         verify(refreshTokenDao).deleteByUserId(1);
         verify(txManager).commit(any());

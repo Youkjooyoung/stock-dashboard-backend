@@ -47,7 +47,7 @@ public class PortoneService {
      */
     public Map<String, String> getCertification(String impUid) throws Exception {
         if (impUid == null || !IMP_UID_PATTERN.matcher(impUid).matches()) {
-            throw new BusinessException("본인인증 정보가 올바르지 않습니다.");
+            throw new BusinessException("본인인증 정보가 올바르지 않아요.");
         }
         // 연결 실패·시간 초과·JSON 이 아닌 응답은 500 이 아니라 502 로, 원인(클래스 이름)은 로그에 남긴다.
         try {
@@ -75,13 +75,13 @@ public class PortoneService {
                 && body.path("certified").asBoolean(false);
         if (!certified) {
             log.warn("[본인인증] 완료되지 않은 인증 조회: status={}, code={}", response.statusCode(), root.path("code").asText());
-            throw new BusinessException("본인인증이 완료되지 않았습니다.");
+            throw new BusinessException("본인인증이 완료되지 않았어요.");
         }
 
         String name  = body.path("name").asText("");
         String phone = body.path("phone").asText("");
         if (name.isBlank() || phone.isBlank()) {
-            throw new BusinessException("본인인증 정보를 가져올 수 없습니다.");
+            throw new BusinessException("본인인증 정보를 가져오지 못했어요.");
         }
         // 생년월일(YYYY-MM-DD, 선택 필드)은 가입 나이 확인에만 쓴다. 비어 있으면 가입 쪽에서 거부한다.
         return Map.of("name", name, "phone", phone, "birth", body.path("birthday").asText(""));

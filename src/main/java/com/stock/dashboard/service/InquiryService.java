@@ -83,7 +83,7 @@ public class InquiryService {
             throw new BusinessException("내용은 1~" + CONTENT_MAX + "자로 입력해 주세요.");
         UserDto user = requireUser(email);
         if (!createLimiter.tryAcquire(email))
-            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "문의는 1시간에 " + MAX_PER_HOUR + "건까지 남길 수 있습니다.");
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "문의는 1시간에 " + MAX_PER_HOUR + "건까지 남길 수 있어요.");
 
         InquiryDto dto = new InquiryDto();
         dto.setUserId(user.getUserId());
@@ -179,7 +179,7 @@ public class InquiryService {
 
     private UserDto requireUser(String email) {
         UserDto user = email == null ? null : userDao.findByEmail(email);
-        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
+        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요해요.");
         return user;
     }
 }

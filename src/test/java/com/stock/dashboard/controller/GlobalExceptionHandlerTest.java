@@ -38,7 +38,7 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/test/business")
         String business() {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요.");
         }
 
         @GetMapping("/test/param")
@@ -72,7 +72,7 @@ class GlobalExceptionHandlerTest {
     void businessException_keepsMessage() throws Exception {
         mockMvc.perform(get("/test/business"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("이미 사용 중인 닉네임입니다."));
+                .andExpect(jsonPath("$.message").value("이미 사용 중인 닉네임이에요."));
     }
 
     @Test

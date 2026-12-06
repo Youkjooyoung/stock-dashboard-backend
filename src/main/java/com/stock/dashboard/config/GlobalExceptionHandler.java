@@ -54,7 +54,7 @@ public class GlobalExceptionHandler {
         // 라이브러리가 던진 IllegalArgumentException 의 메시지(내부 정보)가 나가지 않게 고정 문구로 응답한다.
         // 사용자에게 보여줄 메시지는 BusinessException 으로 던진다.
         log.warn("[경고] 잘못된 인자: {}", e.getMessage());
-        return message(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다.");
+        return message(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않아요.");
     }
 
     // 중복 키 등 DB 제약 위반: SQL 문장이 응답에 섞이지 않도록 고정 문구로 응답한다.
@@ -62,7 +62,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleDataIntegrity(DataIntegrityViolationException e) {
         // 원문 메시지에는 중복된 값(이메일 등)이 들어 있어 남기지 않는다.
         log.warn("[경고] DB 제약 위반: {}", e.getMostSpecificCause().getClass().getSimpleName());
-        return message(HttpStatus.CONFLICT, "이미 사용 중이거나 허용되지 않는 값입니다.");
+        return message(HttpStatus.CONFLICT, "이미 사용 중이거나 쓸 수 없는 값이에요.");
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
@@ -76,7 +76,7 @@ public class GlobalExceptionHandler {
         HttpMessageNotReadableException.class
     })
     public ResponseEntity<Map<String, String>> handleBadRequest(Exception e) {
-        return message(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다.");
+        return message(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않아요.");
     }
 
     @ExceptionHandler(Exception.class)

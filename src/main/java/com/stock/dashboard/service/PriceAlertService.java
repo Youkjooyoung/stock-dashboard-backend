@@ -50,14 +50,14 @@ public class PriceAlertService {
     public void addAlert(String email, PriceAlertDto dto) {
         UserDto user = userService.getUser(email);
         if (!"ABOVE".equals(dto.getAlertType()) && !"BELOW".equals(dto.getAlertType()))
-            throw new BusinessException("알림 조건이 올바르지 않습니다.");
+            throw new BusinessException("알림 조건이 올바르지 않아요.");
         if (dto.getTargetPrice() <= 0 || dto.getTargetPrice() > MAX_TARGET_PRICE)
-            throw new BusinessException("목표가가 올바르지 않습니다.");
+            throw new BusinessException("목표가가 올바르지 않아요.");
         StockItemDto item = dto.getTicker() != null ? stockDao.selectItemByTicker(dto.getTicker()) : null;
-        if (item == null) throw new BusinessException("존재하지 않는 종목입니다.");
+        if (item == null) throw new BusinessException("없는 종목이에요.");
         userDao.lockUser(user.getUserId());
         if (alertDao.countActiveByUserId(user.getUserId()) >= MAX_ACTIVE_ALERTS)
-            throw new BusinessException("알림은 최대 " + MAX_ACTIVE_ALERTS + "개까지 등록할 수 있습니다.");
+            throw new BusinessException("알림은 최대 " + MAX_ACTIVE_ALERTS + "개까지 등록할 수 있어요.");
 
         dto.setUserId(user.getUserId());
         dto.setItemId(item.getItemId());

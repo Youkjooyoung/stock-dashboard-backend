@@ -83,7 +83,7 @@ class PortoneServiceTest {
 
         assertThatThrownBy(() -> portoneService.getCertification("imp_000000000000"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("본인인증이 완료되지 않았습니다");
+                .hasMessageContaining("본인인증이 완료되지 않았어요");
     }
 
     @Test
