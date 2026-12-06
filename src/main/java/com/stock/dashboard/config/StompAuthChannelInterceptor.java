@@ -76,7 +76,7 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         boolean allowed = destination != null
                 && (destination.startsWith(CHAT_TOPIC_PREFIX) || destination.startsWith(USER_QUEUE_PREFIX));
         if (!allowed) {
-            throw new MessagingException("구독할 수 없는 채널이에요.");
+            throw new MessagingException("구독할 수 없는 채널입니다.");
         }
         requireUser(accessor);
     }
@@ -84,20 +84,20 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     private void checkSend(StompHeaderAccessor accessor) {
         String destination = accessor.getDestination();
         if (destination == null || !destination.startsWith(APP_PREFIX)) {
-            throw new MessagingException("메시지를 보낼 수 없는 채널이에요.");
+            throw new MessagingException("메시지를 보낼 수 없는 채널입니다.");
         }
         requireUser(accessor);
     }
 
     private void requireUser(StompHeaderAccessor accessor) {
         if (accessor.getUser() == null) {
-            throw new MessagingException("로그인이 필요해요.");
+            throw new MessagingException("로그인이 필요합니다.");
         }
         // 접속에 쓴 액세스 토큰이 만료됐으면 거부한다. 클라이언트는 새 토큰으로 다시 접속한다.
         if (accessor.getUser() instanceof Authentication auth
                 && auth.getDetails() instanceof Date expiresAt
                 && expiresAt.before(new Date())) {
-            throw new MessagingException("로그인이 만료됐어요. 다시 연결해 주세요.");
+            throw new MessagingException("로그인이 만료되었습니다. 다시 연결해 주십시오.");
         }
     }
 }

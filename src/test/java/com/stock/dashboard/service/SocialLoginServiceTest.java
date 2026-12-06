@@ -68,7 +68,7 @@ class SocialLoginServiceTest {
 
         assertThatThrownBy(() -> socialLoginService.checkLinkAllowed("me@test.com"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("관리자 계정은 소셜 계정을 연동할 수 없어요")
+                .hasMessageContaining("관리자 계정은 소셜 계정을 연동할 수 없습니다")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
@@ -140,7 +140,7 @@ class SocialLoginServiceTest {
         stubCert(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString());
 
         assertThatThrownBy(() -> socialLoginService.socialSignup(signupToken(), "imp_1", "개미"))
-                .hasMessage("만 14세 미만은 가입할 수 없어요.")
+                .hasMessage("만 14세 미만은 가입할 수 없습니다.")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(userDao, never()).findActiveMemberByIdentity(anyString(), anyString());
         verify(userDao, never()).insertUser(any());
@@ -182,7 +182,7 @@ class SocialLoginServiceTest {
         when(userDao.findByEmailIncludeDeleted(KAKAO_EMAIL)).thenReturn(existing("USER")).thenReturn(null);
         when(userDao.checkNicknameExists("개미")).thenReturn(1);
 
-        for (String expected : new String[] { "이미 가입된 계정이에요. 소셜 로그인을 다시 해 주세요.", "이미 사용 중인 닉네임이에요." })
+        for (String expected : new String[] { "이미 가입된 계정입니다. 소셜 로그인을 다시 해 주십시오.", "이미 사용 중인 닉네임입니다." })
             assertThatThrownBy(() -> socialLoginService.socialSignup(signupToken(), "imp_1", "개미"))
                     .hasMessage(expected)
                     .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT);
@@ -262,7 +262,7 @@ class SocialLoginServiceTest {
 
         assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("관리자 계정은 소셜 로그인을 쓸 수 없어요")
+                .hasMessageContaining("관리자 계정은 소셜 로그인을 쓸 수 없습니다")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(authService, never()).issueTokens(any());
     }
@@ -323,7 +323,7 @@ class SocialLoginServiceTest {
 
         assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("관리자 계정은 소셜 로그인을 쓸 수 없어요")
+                .hasMessageContaining("관리자 계정은 소셜 로그인을 쓸 수 없습니다")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(authService, never()).issueTokens(any());
         verify(userSocialDao, never()).insertSocial(any());
@@ -350,7 +350,7 @@ class SocialLoginServiceTest {
 
         assertThatThrownBy(() -> socialLoginService.handleSocialLogin("KAKAO", KAKAO_EMAIL, "123", "닉"))
                 .hasMessageContaining("복구 기간(2주)이 지난")
-                .hasMessageNotContaining("복구해 주세요");
+                .hasMessageNotContaining("복구해 주십시오");
     }
 
     @Test
@@ -392,10 +392,10 @@ class SocialLoginServiceTest {
             org.springframework.test.util.ReflectionTestUtils.setField(service, f, "x");
 
         assertThatThrownBy(() -> service.kakaoLogin("c"))
-                .hasMessage("카카오 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .hasMessage("카카오 로그인 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주십시오.")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
         assertThatThrownBy(() -> service.googleLogin("c"))
-                .hasMessage("구글 로그인 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.");
+                .hasMessage("구글 로그인 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주십시오.");
     }
 
     @Test

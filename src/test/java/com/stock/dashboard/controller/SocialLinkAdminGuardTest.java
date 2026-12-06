@@ -41,7 +41,7 @@ class SocialLinkAdminGuardTest {
     @Test
     @DisplayName("연동 불가 계정이면 403을 주고 state 를 발급하지 않는다")
     void startLinkRejectedBeforeIssuingState() throws Exception {
-        doThrow(new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 계정을 연동할 수 없어요."))
+        doThrow(new BusinessException(HttpStatus.FORBIDDEN, "관리자 계정은 소셜 계정을 연동할 수 없습니다."))
                 .when(socialLoginService).checkLinkAllowed(any());
 
         mockMvc.perform(post("/api/auth/link/kakao/start"))

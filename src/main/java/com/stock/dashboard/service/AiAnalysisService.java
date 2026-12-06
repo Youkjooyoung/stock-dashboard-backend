@@ -34,11 +34,12 @@ public class AiAnalysisService {
     private static final String SYSTEM_PROMPT = """
             You are an AI assistant for a Korean stock dashboard.
             Analyze the user's stock or portfolio data in Korean.
+            Write every Korean sentence in the formal polite style ending in -습니다/-ㅂ니다 (합니다체). Never use the -요 ending (해요체).
             Keep the response practical, concise, and educational.
             Do not present the analysis as guaranteed investment advice.
             Always include a brief risk note that market data can change and users should make final decisions themselves.
             """;
-    private static final String FAILED = "AI 분석 요청에 실패했어요. 잠시 후 다시 시도해 주세요.";
+    private static final String FAILED = "AI 분석 요청에 실패했습니다. 잠시 후 다시 시도해 주십시오.";
 
     private final AnthropicClient client;
     private final String model;
@@ -61,7 +62,7 @@ public class AiAnalysisService {
     public String analyze(String prompt, String investStyle) {
         if (client == null) {
             log.error("ANTHROPIC_API_KEY environment variable is not configured.");
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "AI 분석을 쓸 수 없어요. 잠시 후 다시 시도해 주세요.");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "AI 분석을 쓸 수 없습니다. 잠시 후 다시 시도해 주십시오.");
         }
 
         MessageCreateParams params = MessageCreateParams.builder()
@@ -90,7 +91,7 @@ public class AiAnalysisService {
 
         if (response.stopReason().filter(BetaStopReason.REFUSAL::equals).isPresent()) {
             log.warn("Claude declined the analysis request.");
-            throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, "이 요청은 분석할 수 없어요. 질문을 바꿔 다시 시도해 주세요.");
+            throw new BusinessException(HttpStatus.UNPROCESSABLE_CONTENT, "이 요청은 분석할 수 없습니다. 질문을 바꿔 다시 시도해 주십시오.");
         }
 
         String analysis = response.content().stream()
@@ -99,11 +100,11 @@ public class AiAnalysisService {
                 .collect(Collectors.joining("\n\n"));
         if (!StringUtils.hasText(analysis)) {
             log.error("Claude API response did not include text output. stopReason={}", response.stopReason().orElse(null));
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI 분석 결과를 받지 못했어요. 잠시 후 다시 시도해 주세요.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI 분석 결과를 받지 못했습니다. 잠시 후 다시 시도해 주십시오.");
         }
 
         if (response.stopReason().filter(BetaStopReason.MAX_TOKENS::equals).isPresent()) {
-            analysis += "\n\n(답변이 길어 일부만 보여 드려요. 질문 범위를 좁혀 다시 요청해 주세요.)";
+            analysis += "\n\n(답변이 길어 일부만 보여 드립니다. 질문 범위를 좁혀 다시 요청해 주십시오.)";
         }
         log.info("AI analysis completed - model={} responseLength={}", response.model(), analysis.length());
         return analysis;

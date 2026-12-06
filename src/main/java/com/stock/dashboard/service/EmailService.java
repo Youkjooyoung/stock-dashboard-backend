@@ -43,25 +43,25 @@ public class EmailService {
     private static final String BRAND      = "#007A72";   // 사이트 민트의 글자용 색. 흰 글자 대비 5.2:1
     private static final String MUTED      = "#6B7280";
     private static final String BOX        = "background:#F4F6F8;border-radius:8px;padding:14px 16px;margin:16px 0";
-    public static final String SEND_FAILED = "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.";
-    private static final String IGNORE_ME  = "본인이 요청하지 않았다면 이 메일을 무시하세요.";
+    public static final String SEND_FAILED = "메일을 보내지 못했습니다. 잠시 후 다시 시도해 주십시오.";
+    private static final String IGNORE_ME  = "본인이 요청하지 않았다면 이 메일을 무시하십시오.";
 
     public void sendVerificationEmail(String toEmail, String token) throws Exception {
-        send(toEmail, "[개미레이더] 이메일 인증을 완료해 주세요",
-                "<p>개미레이더 가입을 환영해요.</p>"
+        send(toEmail, "[개미레이더] 이메일 인증을 완료해 주십시오",
+                "<p>개미레이더 가입을 환영합니다.</p>"
                 + "<p>인증할 이메일: <b>" + esc(toEmail) + "</b></p>"
-                + "<p>아래 버튼을 눌러 인증을 마치면 로그인할 수 있어요.</p>",
+                + "<p>아래 버튼을 눌러 인증을 마치면 로그인할 수 있습니다.</p>",
                 "이메일 인증하기", baseUrl + "/verify-email?token=" + token,
-                "이 링크는 24시간 동안 유효해요.\n" + IGNORE_ME);
+                "이 링크는 24시간 동안 유효합니다.\n" + IGNORE_ME);
         log.info("[이메일] 인증 메일 발송: {}", maskEmail(toEmail));
     }
 
     public void sendPasswordResetEmail(String toEmail, String token) throws Exception {
         send(toEmail, "[개미레이더] 비밀번호 재설정 안내",
-                "<p>비밀번호 재설정을 요청하셨어요.</p>"
-                + "<p>아래 버튼을 눌러 새 비밀번호를 정해 주세요.</p>",
+                "<p>비밀번호 재설정을 요청하셨습니다.</p>"
+                + "<p>아래 버튼을 눌러 새 비밀번호를 정해 주십시오.</p>",
                 "비밀번호 재설정하기", baseUrl + "/reset-password?token=" + token,
-                "이 링크는 1시간 동안 유효해요.\n" + IGNORE_ME);
+                "이 링크는 1시간 동안 유효합니다.\n" + IGNORE_ME);
         log.info("[이메일] 비밀번호 재설정 메일 발송: {}", maskEmail(toEmail));
     }
 
@@ -80,10 +80,10 @@ public class EmailService {
 
     /** 문의 작성자에게 답변이 달렸음을 알린다. 답변 내용은 메일에 넣지 않고 사이트에서 보게 한다. */
     public void sendInquiryAnsweredEmail(String toEmail, String inquiryTitle) throws Exception {
-        send(toEmail, "[개미레이더] 문의에 답변이 등록됐어요",
-                "<p>남기신 1:1 문의에 답변이 등록됐어요.</p>"
+        send(toEmail, "[개미레이더] 문의에 답변이 등록되었습니다",
+                "<p>남기신 1:1 문의에 답변이 등록되었습니다.</p>"
                 + "<div style=\"" + BOX + "\">" + esc(inquiryTitle) + "</div>"
-                + "<p>답변 내용은 사이트에서 확인할 수 있어요.</p>",
+                + "<p>답변 내용은 사이트에서 확인할 수 있습니다.</p>",
                 "답변 확인하기", inquiryUrl(), null);
         log.info("[이메일] 문의 답변 알림 발송: {}", maskEmail(toEmail));
     }
@@ -98,12 +98,12 @@ public class EmailService {
 
     public void sendTempPasswordEmail(String toEmail, String tempPassword) throws Exception {
         send(toEmail, "[개미레이더] 계정 복구 - 임시 비밀번호 안내",
-                "<p>탈퇴했던 계정을 복구했어요. 아래 임시 비밀번호로 로그인해 주세요.</p>"
+                "<p>탈퇴했던 계정을 복구했습니다. 아래 임시 비밀번호로 로그인해 주십시오.</p>"
                 + "<div style=\"" + BOX + ";text-align:center\">"
                 + "<div style=\"font-size:12px;color:" + MUTED + "\">임시 비밀번호</div>"
                 + "<div style=\"font-family:Consolas,Menlo,monospace;font-size:20px;font-weight:bold;letter-spacing:2px\">"
                 + esc(tempPassword) + "</div></div>"
-                + "<p style=\"color:#D93025;font-weight:bold\">로그인한 뒤 바로 비밀번호를 바꿔 주세요.</p>",
+                + "<p style=\"color:#D93025;font-weight:bold\">로그인한 뒤 바로 비밀번호를 바꿔 주십시오.</p>",
                 "로그인하기", baseUrl + "/login", IGNORE_ME);
         log.info("[이메일] 임시 비밀번호 발송: {}", maskEmail(toEmail));
     }
@@ -145,7 +145,7 @@ public class EmailService {
                 .append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"border-radius:8px;background:").append(BRAND).append("\">")
                 .append("<a href=\"").append(url).append("\" target=\"_blank\" style=\"display:inline-block;padding:13px 28px;font-size:15px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:8px\">")
                 .append(esc(buttonLabel)).append("</a></td></tr></table>")
-                .append("<p style=\"margin:16px 0 4px;font-size:12px;color:").append(MUTED).append("\">버튼이 눌리지 않으면 아래 주소를 브라우저에 붙여 넣으세요.</p>")
+                .append("<p style=\"margin:16px 0 4px;font-size:12px;color:").append(MUTED).append("\">버튼이 눌리지 않으면 아래 주소를 브라우저에 붙여 넣으십시오.</p>")
                 .append("<p style=\"margin:0;font-size:12px;word-break:break-all\"><a href=\"").append(url).append("\" style=\"color:").append(BRAND).append("\">").append(url).append("</a></p>")
                 .append("</td></tr>");
         }
@@ -154,7 +154,7 @@ public class EmailService {
                 .append(esc(note).replace("\n", "<br>")).append("</td></tr>");
         }
         html.append("<tr><td style=\"padding:24px 32px 28px\"><div style=\"border-top:1px solid #E5E7EB;padding-top:16px;font-size:12px;line-height:1.6;color:").append(MUTED).append("\">")
-            .append("이 메일은 발신 전용이라 답장을 받을 수 없어요.<br>")
+            .append("이 메일은 발신 전용이라 답장을 받을 수 없습니다.<br>")
             .append("<a href=\"").append(esc(baseUrl)).append("\" style=\"color:").append(MUTED).append("\">개미레이더 바로가기</a> · ")
             .append("<a href=\"").append(esc(inquiryUrl())).append("\" style=\"color:").append(MUTED).append("\">1:1 문의</a>")
             .append("</div></td></tr></table></td></tr></table></body></html>");
@@ -162,7 +162,7 @@ public class EmailService {
         StringBuilder text = new StringBuilder(heading).append("\n\n").append(toText(bodyHtml)).append("\n");
         if (buttonUrl != null) text.append("\n").append(buttonLabel).append(": ").append(buttonUrl).append("\n");
         if (note != null) text.append("\n").append(note).append("\n");
-        text.append("\n--\n이 메일은 발신 전용이라 답장을 받을 수 없어요.\n")
+        text.append("\n--\n이 메일은 발신 전용이라 답장을 받을 수 없습니다.\n")
             .append("개미레이더: ").append(baseUrl).append("\n1:1 문의: ").append(inquiryUrl()).append("\n");
 
         callResend(mapper.writeValueAsString(Map.of(

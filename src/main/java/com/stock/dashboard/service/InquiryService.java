@@ -74,16 +74,16 @@ public class InquiryService {
     public InquiryDto create(String email, String title, String content, String category, List<MultipartFile> images) {
         String cat = category == null || category.isBlank() ? "ETC" : category;
         if (!CATEGORIES.contains(cat))
-            throw new BusinessException("문의 종류를 다시 선택해 주세요.");
+            throw new BusinessException("문의 종류를 다시 선택해 주십시오.");
         String t = title == null ? "" : title.trim();
         String c = content == null ? "" : content.trim();
         if (!StringUtils.hasText(t) || t.length() > TITLE_MAX)
-            throw new BusinessException("제목은 1~" + TITLE_MAX + "자로 입력해 주세요.");
+            throw new BusinessException("제목은 1~" + TITLE_MAX + "자로 입력해 주십시오.");
         if (!StringUtils.hasText(c) || c.length() > CONTENT_MAX)
-            throw new BusinessException("내용은 1~" + CONTENT_MAX + "자로 입력해 주세요.");
+            throw new BusinessException("내용은 1~" + CONTENT_MAX + "자로 입력해 주십시오.");
         UserDto user = requireUser(email);
         if (!createLimiter.tryAcquire(email))
-            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "문의는 1시간에 " + MAX_PER_HOUR + "건까지 남길 수 있어요.");
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "문의는 1시간에 " + MAX_PER_HOUR + "건까지 남길 수 있습니다.");
 
         InquiryDto dto = new InquiryDto();
         dto.setUserId(user.getUserId());
@@ -123,7 +123,7 @@ public class InquiryService {
     public void answer(long inquiryId, String answer, List<Long> keepImageIds, List<MultipartFile> images) {
         String a = answer == null ? "" : answer.trim();
         if (!StringUtils.hasText(a) || a.length() > CONTENT_MAX)
-            throw new BusinessException("답변은 1~" + CONTENT_MAX + "자로 입력해 주세요.");
+            throw new BusinessException("답변은 1~" + CONTENT_MAX + "자로 입력해 주십시오.");
         if (inquiryDao.answer(inquiryId, a) == 0)
             throw new BusinessException(HttpStatus.NOT_FOUND, "문의를 찾을 수 없습니다.");
 
@@ -179,7 +179,7 @@ public class InquiryService {
 
     private UserDto requireUser(String email) {
         UserDto user = email == null ? null : userDao.findByEmail(email);
-        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요해요.");
+        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.");
         return user;
     }
 }

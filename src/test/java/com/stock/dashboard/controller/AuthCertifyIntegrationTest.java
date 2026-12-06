@@ -173,7 +173,7 @@ class AuthCertifyIntegrationTest {
         mockMvc.perform(post("/api/auth/social/signup").contentType(MediaType.APPLICATION_JSON)
                         .content(socialBody(token, kidImp, "개미키즈")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없어요."));
+                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isZero();
 
         String adultImp = "imp_sadult" + System.nanoTime();
@@ -235,7 +235,7 @@ class AuthCertifyIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"impUid\":\"imp_kid1\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없어요."));
+                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
     }
 
     @Test
@@ -248,7 +248,7 @@ class AuthCertifyIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(signupBody(kidImp)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없어요."));
+                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
         org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isZero();
 
         String adultImp = "imp_adult" + System.nanoTime();

@@ -255,7 +255,7 @@ public class StockService {
 					return response.body();
 				}
 				last = new BusinessException(HttpStatus.BAD_GATEWAY, status >= 500 || status == 429
-						? PUBLIC_API_DOWN : "공공데이터 서버가 요청을 거절했어요(HTTP " + status + ").");
+						? PUBLIC_API_DOWN : "공공데이터 서버가 요청을 거절했습니다(HTTP " + status + ").");
 				if (status >= 400 && status < 500 && status != 429) throw last;
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
@@ -269,16 +269,16 @@ public class StockService {
 		throw last;
 	}
 
-	static final String PUBLIC_API_DOWN = "공공데이터 서버가 응답하지 않아요.";
+	static final String PUBLIC_API_DOWN = "공공데이터 서버가 응답하지 않습니다.";
 
 	/** 공공데이터포털 공통 resultCode 를 관리자가 바로 알아보는 문구로 바꾼다. */
 	static String publicApiError(String resultCode) {
 		return switch (resultCode) {
-			case "22" -> "공공데이터 일일 호출 한도를 넘었어요.";
-			case "20", "30", "31", "32" -> "공공데이터 서비스 키가 등록되지 않았거나 만료됐어요(코드 " + resultCode + ").";
-			case "10", "11", "12" -> "공공데이터 요청 값이 올바르지 않아요(코드 " + resultCode + ").";
+			case "22" -> "공공데이터 일일 호출 한도를 넘었습니다.";
+			case "20", "30", "31", "32" -> "공공데이터 서비스 키가 등록되지 않았거나 만료되었습니다(코드 " + resultCode + ").";
+			case "10", "11", "12" -> "공공데이터 요청 값이 올바르지 않습니다(코드 " + resultCode + ").";
 			case "01", "02", "04", "05", "99" -> PUBLIC_API_DOWN;
-			default -> "공공데이터 서버가 오류를 돌려줬어요(코드 " + resultCode + ").";
+			default -> "공공데이터 서버가 오류를 돌려줬습니다(코드 " + resultCode + ").";
 		};
 	}
 

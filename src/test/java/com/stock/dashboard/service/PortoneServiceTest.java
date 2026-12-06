@@ -55,7 +55,7 @@ class PortoneServiceTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new java.net.ConnectException("refused"));
         assertThatThrownBy(() -> portoneService.getCertification("imp_123456789012"))
-                .hasMessage("본인인증 서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .hasMessage("본인인증 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주십시오.")
                 .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY);
 
         org.mockito.Mockito.reset(httpClient);
@@ -83,7 +83,7 @@ class PortoneServiceTest {
 
         assertThatThrownBy(() -> portoneService.getCertification("imp_000000000000"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("본인인증이 완료되지 않았어요");
+                .hasMessageContaining("본인인증이 완료되지 않았습니다");
     }
 
     @Test

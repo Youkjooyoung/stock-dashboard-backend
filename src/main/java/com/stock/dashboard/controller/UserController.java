@@ -64,7 +64,7 @@ public class UserController {
             @AuthenticationPrincipal String email, @RequestBody Map<String, String> body) {
         String style = body.get("investStyle");
         userService.updateInvestStyle(email, style == null || style.isBlank() ? null : style);
-        return ResponseEntity.ok(Map.of("message", "투자 성향을 저장했어요."));
+        return ResponseEntity.ok(Map.of("message", "투자 성향을 저장했습니다."));
     }
 
     @GetMapping("/social")

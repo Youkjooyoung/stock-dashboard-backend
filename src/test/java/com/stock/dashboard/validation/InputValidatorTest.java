@@ -27,13 +27,13 @@ class InputValidatorTest {
         @ValueSource(strings = {"noat", "abc@", "@example.com", "user@", "user@com"})
         void 잘못된_형식은_예외(String invalid) {
             assertThatThrownBy(() -> validator.validateEmail(invalid))
-                    .hasMessageContaining("이메일 형식이 올바르지 않아요");
+                    .hasMessageContaining("이메일 형식이 올바르지 않습니다");
         }
 
         @Test
         void null_은_예외() {
             assertThatThrownBy(() -> validator.validateEmail(null))
-                    .hasMessageContaining("이메일 형식이 올바르지 않아요");
+                    .hasMessageContaining("이메일 형식이 올바르지 않습니다");
         }
     }
 
@@ -121,7 +121,7 @@ class InputValidatorTest {
         @ValueSource(strings = {"a' OR 1=1 --@x.com", "<script>@x.com", "user;drop@x.com"})
         void 이메일_형식에_없는_문자는_예외(String invalid) {
             assertThatThrownBy(() -> validator.validateEmail(invalid))
-                    .hasMessageContaining("이메일 형식이 올바르지 않아요");
+                    .hasMessageContaining("이메일 형식이 올바르지 않습니다");
         }
 
         @Test

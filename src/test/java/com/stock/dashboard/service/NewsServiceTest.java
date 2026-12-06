@@ -44,7 +44,7 @@ class NewsServiceTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(limited, ok);
 
         assertThatThrownBy(() -> service.getStockNews("삼성전자", 5, "1.1.1.1"))
-                .hasMessage("뉴스를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .hasMessage("뉴스를 불러오지 못했습니다. 잠시 후 다시 시도해 주십시오.")
                 .extracting(e -> ((BusinessException) e).getStatus())
                 .isEqualTo(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(service.getStockNews("삼성전자", 5, "1.1.1.1")).hasSize(1);

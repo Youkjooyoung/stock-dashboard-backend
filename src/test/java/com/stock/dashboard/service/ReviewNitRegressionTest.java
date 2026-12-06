@@ -202,10 +202,10 @@ class ReviewNitRegressionTest {
         Map<String, String> nullContent = new HashMap<>();
         nullContent.put("content", null);
         chat.sendMessage("005930", nullContent, me);
-        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "메시지를 입력해 주세요."));
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "메시지를 입력해 주십시오."));
 
         chat.sendMessage("005930", Map.of("content", "a" + "😀".repeat(200)), me);
-        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "메시지는 200자까지 보낼 수 있어요."));
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "메시지는 200자까지 보낼 수 있습니다."));
         verify(chatDao, never()).insertMessage(any());
 
         chat.sendMessage("005930", Map.of("content", "😀".repeat(200)), me);
@@ -215,14 +215,14 @@ class ReviewNitRegressionTest {
 
         for (int i = 0; i < 5; i++) chat.sendMessage("005930", Map.of("content", "hi"), me); // 10초에 5개까지
         verify(template).convertAndSendToUser("me@test.com", "/queue/errors",
-                Map.of("message", "메시지를 너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요."));
+                Map.of("message", "메시지를 너무 빨리 보내고 있습니다. 잠시 후 다시 보내 주십시오."));
 
         // 도배 한도가 남은 새 컨트롤러로 없는 종목을 확인한다.
         new ChatController(chatDao, stockDao, userDao, template).sendMessage("000000", Map.of("content", "hi"), me);
-        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "없는 종목이에요."));
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "없는 종목입니다."));
 
         assertThat(chat.handleSendError(new RuntimeException("db down")))
-                .containsEntry("message", "메시지를 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
+                .containsEntry("message", "메시지를 보내지 못했습니다. 잠시 후 다시 시도해 주십시오.");
     }
 
     @Test

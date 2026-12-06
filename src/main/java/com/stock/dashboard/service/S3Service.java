@@ -64,7 +64,7 @@ public class S3Service {
         } catch (SdkException | IOException e) {
             // S3 장애·권한 오류를 500 으로 가리지 않는다. 원인은 클래스 이름만 남긴다(메시지에 버킷·키가 들어 있다).
             log.error("[S3] 업로드 실패: {}", e.getClass().getSimpleName());
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "이미지를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주십시오.");
         }
         return key;
     }
