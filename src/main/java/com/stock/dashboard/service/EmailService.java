@@ -5,6 +5,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -38,75 +39,51 @@ public class EmailService {
     private final HttpClient   httpClient;
     private final ObjectMapper mapper = new ObjectMapper();
 
+    private static final String BRAND      = "#007A72";   // 사이트 민트의 글자용 색. 흰 글자 대비 5.2:1
+    private static final String MUTED      = "#6B7280";
+    private static final String BOX        = "background:#F4F6F8;border-radius:8px;padding:14px 16px;margin:16px 0";
+    private static final String IGNORE_ME  = "본인이 요청하지 않았다면 이 메일을 무시하세요.";
+
     public void sendVerificationEmail(String toEmail, String token) throws Exception {
-        String verifyUrl = baseUrl + "/verify-email?token=" + token;
-        String html = """
-            <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-              <h2 style="color:#00ff88">개미레이더 이메일 인증</h2>
-              <p>아래 버튼을 클릭하여 이메일 인증을 완료해 주세요.</p>
-              <a href="%s"
-                 style="display:inline-block;padding:12px 24px;background:#00ff88;
-                        color:#000;border-radius:8px;text-decoration:none;font-weight:bold">
-                이메일 인증하기
-              </a>
-              <p style="color:#999;font-size:12px;margin-top:16px">본 링크는 24시간 동안 유효합니다.</p>
-            </div>
-            """.formatted(verifyUrl);
-        int status = callResend(buildPayload(toEmail, "[개미레이더] 이메일 인증을 완료해 주세요", html));
-        log.info("[이메일] 인증 메일 발송: {} ({})", maskEmail(toEmail), status);
+        send(toEmail, "[개미레이더] 이메일 인증을 완료해 주세요",
+                "<p>개미레이더 가입을 환영해요.</p>"
+                + "<p>인증할 이메일: <b>" + esc(toEmail) + "</b></p>"
+                + "<p>아래 버튼을 눌러 인증을 마치면 로그인할 수 있어요.</p>",
+                "이메일 인증하기", baseUrl + "/verify-email?token=" + token,
+                "이 링크는 24시간 동안 유효해요.\n" + IGNORE_ME);
+        log.info("[이메일] 인증 메일 발송: {}", maskEmail(toEmail));
     }
 
     public void sendPasswordResetEmail(String toEmail, String token) throws Exception {
-        String resetUrl = baseUrl + "/reset-password?token=" + token;
-        String html = """
-            <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-              <h2 style="color:#03C75A">개미레이더 비밀번호 재설정</h2>
-              <p>아래 버튼을 클릭하여 비밀번호를 재설정해 주세요.</p>
-              <a href="%s"
-                 style="display:inline-block;padding:12px 24px;background:#03C75A;
-                        color:#fff;border-radius:8px;text-decoration:none;font-weight:bold">
-                비밀번호 재설정하기
-              </a>
-              <p style="color:#999;font-size:12px;margin-top:16px">
-                본 링크는 1시간 동안 유효합니다. 본인이 요청하지 않은 경우 무시하세요.
-              </p>
-            </div>
-            """.formatted(resetUrl);
-        int status = callResend(buildPayload(toEmail, "[개미레이더] 비밀번호 재설정 안내", html));
-        log.info("[이메일] 비밀번호 재설정 메일 발송: {} ({})", maskEmail(toEmail), status);
+        send(toEmail, "[개미레이더] 비밀번호 재설정 안내",
+                "<p>비밀번호 재설정을 요청하셨어요.</p>"
+                + "<p>아래 버튼을 눌러 새 비밀번호를 정해 주세요.</p>",
+                "비밀번호 재설정하기", baseUrl + "/reset-password?token=" + token,
+                "이 링크는 1시간 동안 유효해요.\n" + IGNORE_ME);
+        log.info("[이메일] 비밀번호 재설정 메일 발송: {}", maskEmail(toEmail));
     }
 
+    /** 관리자용 알림이다. 문구는 예전 뜻 그대로 두고 틀만 맞춘다. */
     public void sendBulkCollectCompleteEmail(String toEmail, int total, String startDate, String endDate) throws Exception {
-        String html = """
-            <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-              <h2 style="color:#00ff88">✅ 주식 과거 데이터 수집 완료</h2>
-              <p>전체 종목 과거 데이터 수집이 완료되었습니다.</p>
-              <table style="border-collapse:collapse;width:100%%">
-                <tr><td style="padding:8px;color:#999">수집 기간</td><td style="padding:8px"><b>%s ~ %s</b></td></tr>
-                <tr><td style="padding:8px;color:#999">수집 종목</td><td style="padding:8px"><b>%d 종목</b></td></tr>
-              </table>
-            </div>
-            """.formatted(startDate, endDate, total);
-        int status = callResend(buildPayload(toEmail, "[개미레이더] 과거 데이터 수집 완료", html));
-        log.info("[이메일] 수집 완료 알림 발송: {} ({})", maskEmail(toEmail), status);
+        send(toEmail, "[개미레이더] 과거 데이터 수집 완료",
+                "<p>전체 종목 과거 데이터 수집이 완료되었습니다.</p>"
+                + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"" + BOX + ";width:100%\">"
+                + "<tr><td style=\"padding:4px 0;color:" + MUTED + ";width:96px\">수집 기간</td><td style=\"padding:4px 0\"><b>"
+                + esc(startDate) + " ~ " + esc(endDate) + "</b></td></tr>"
+                + "<tr><td style=\"padding:4px 0;color:" + MUTED + "\">수집 종목</td><td style=\"padding:4px 0\"><b>" + total + " 종목</b></td></tr>"
+                + "</table>",
+                null, null, null);
+        log.info("[이메일] 수집 완료 알림 발송: {}", maskEmail(toEmail));
     }
 
     /** 문의 작성자에게 답변이 달렸음을 알린다. 답변 내용은 메일에 넣지 않고 사이트에서 보게 한다. */
     public void sendInquiryAnsweredEmail(String toEmail, String inquiryTitle) throws Exception {
-        String html = """
-            <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-              <h2 style="color:#00ff88">개미레이더 1:1 문의 답변</h2>
-              <p>남기신 문의에 답변이 등록되었습니다.</p>
-              <p style="background:#f5f7fa;border-radius:8px;padding:12px 16px">%s</p>
-              <a href="%s"
-                 style="display:inline-block;padding:12px 24px;background:#00ff88;
-                        color:#000;text-decoration:none;border-radius:6px;font-weight:bold">
-                답변 확인하기
-              </a>
-            </div>
-            """.formatted(HtmlUtils.htmlEscape(inquiryTitle == null ? "" : inquiryTitle), baseUrl + "/profile?section=inquiry");
-        int status = callResend(buildPayload(toEmail, "[개미레이더] 문의에 답변이 등록되었습니다", html));
-        log.info("[이메일] 문의 답변 알림 발송: {} ({})", maskEmail(toEmail), status);
+        send(toEmail, "[개미레이더] 문의에 답변이 등록됐어요",
+                "<p>남기신 1:1 문의에 답변이 등록됐어요.</p>"
+                + "<div style=\"" + BOX + "\">" + esc(inquiryTitle) + "</div>"
+                + "<p>답변 내용은 사이트에서 확인할 수 있어요.</p>",
+                "답변 확인하기", inquiryUrl(), null);
+        log.info("[이메일] 문의 답변 알림 발송: {}", maskEmail(toEmail));
     }
 
     /**
@@ -118,33 +95,112 @@ public class EmailService {
     }
 
     public void sendTempPasswordEmail(String toEmail, String tempPassword) throws Exception {
-        String html = """
-            <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-              <h2 style="color:#4f8ef7">개미레이더 계정 복구</h2>
-              <p>탈퇴된 계정이 복구되었습니다. 아래 임시 비밀번호로 로그인해주세요.</p>
-              <div style="background:#f5f7fa;border-radius:8px;padding:16px 20px;margin:16px 0;text-align:center">
-                <p style="margin:0 0 4px;color:#999;font-size:12px">임시 비밀번호</p>
-                <p style="margin:0;font-size:20px;font-weight:bold;letter-spacing:2px;color:#333">%s</p>
-              </div>
-              <p style="color:#e24c4b;font-size:13px;font-weight:bold">로그인 후 반드시 비밀번호를 변경해주세요.</p>
-              <p style="color:#999;font-size:12px;margin-top:16px">본인이 요청하지 않은 경우 이 이메일을 무시하세요.</p>
-            </div>
-            """.formatted(tempPassword);
-        int status = callResend(buildPayload(toEmail, "[개미레이더] 계정 복구 - 임시 비밀번호 안내", html));
-        log.info("[이메일] 임시 비밀번호 발송: {} ({})", maskEmail(toEmail), status);
+        send(toEmail, "[개미레이더] 계정 복구 - 임시 비밀번호 안내",
+                "<p>탈퇴했던 계정을 복구했어요. 아래 임시 비밀번호로 로그인해 주세요.</p>"
+                + "<div style=\"" + BOX + ";text-align:center\">"
+                + "<div style=\"font-size:12px;color:" + MUTED + "\">임시 비밀번호</div>"
+                + "<div style=\"font-family:Consolas,Menlo,monospace;font-size:20px;font-weight:bold;letter-spacing:2px\">"
+                + esc(tempPassword) + "</div></div>"
+                + "<p style=\"color:#D93025;font-weight:bold\">로그인한 뒤 바로 비밀번호를 바꿔 주세요.</p>",
+                "로그인하기", baseUrl + "/login", IGNORE_ME);
+        log.info("[이메일] 임시 비밀번호 발송: {}", maskEmail(toEmail));
     }
 
-    private String buildPayload(String toEmail, String subject, String html) throws Exception {
-        return mapper.writeValueAsString(Map.of(
+    private String inquiryUrl() {
+        return baseUrl + "/profile?section=inquiry";
+    }
+
+    private static String esc(String value) {
+        return HtmlUtils.htmlEscape(value == null ? "" : value);
+    }
+
+    /**
+     * 모든 메일의 공통 틀(로고, 제목, 본문, 버튼, 안내, 바닥글)로 html·text 를 만들어 보낸다.
+     * 메일 프로그램 호환을 위해 table 레이아웃과 인라인 style 만 쓴다. 버튼 주소가 없으면 버튼을 뺀다.
+     * text 는 본문 HTML 에서 태그를 걷어 만든다(본문을 두 번 쓰지 않는다). 본문에 넣는 값은 호출한 쪽에서 이스케이프한다.
+     */
+    private void send(String toEmail, String subject, String bodyHtml,
+                      String buttonLabel, String buttonUrl, String note) throws Exception {
+        String heading = subject.replaceFirst("^\\[개미레이더\\] ", "");
+        StringBuilder html = new StringBuilder()
+            .append("<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"UTF-8\">")
+            .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>").append(esc(subject)).append("</title></head>")
+            .append("<body style=\"margin:0;padding:0;background:#F4F6F8\">")
+            .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#F4F6F8\"><tr><td align=\"center\" style=\"padding:24px 12px\">")
+            .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:520px;background:#FFFFFF;border-radius:12px;")
+            .append("font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;color:#1F2328;word-break:keep-all\">")
+            // 로고
+            .append("<tr><td style=\"padding:28px 32px 0\"><table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>")
+            .append("<td style=\"vertical-align:middle\"><img src=\"").append(esc(baseUrl)).append("/icons/icon-192.png\" width=\"40\" height=\"40\" alt=\"개미레이더\" style=\"display:block;border:0;border-radius:8px\"></td>")
+            .append("<td style=\"vertical-align:middle;padding-left:10px;font-size:18px;font-weight:bold\">개미레이더</td></tr></table></td></tr>")
+            // 제목·본문
+            .append("<tr><td style=\"padding:24px 32px 0;font-size:15px;line-height:1.7\">")
+            .append("<h1 style=\"margin:0 0 16px;font-size:20px;line-height:1.4\">").append(esc(heading)).append("</h1>")
+            .append(bodyHtml).append("</td></tr>");
+        if (buttonUrl != null) {
+            String url = esc(buttonUrl);
+            html.append("<tr><td style=\"padding:16px 32px 0\">")
+                .append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td style=\"border-radius:8px;background:").append(BRAND).append("\">")
+                .append("<a href=\"").append(url).append("\" target=\"_blank\" style=\"display:inline-block;padding:13px 28px;font-size:15px;font-weight:bold;color:#FFFFFF;text-decoration:none;border-radius:8px\">")
+                .append(esc(buttonLabel)).append("</a></td></tr></table>")
+                .append("<p style=\"margin:16px 0 4px;font-size:12px;color:").append(MUTED).append("\">버튼이 눌리지 않으면 아래 주소를 브라우저에 붙여 넣으세요.</p>")
+                .append("<p style=\"margin:0;font-size:12px;word-break:break-all\"><a href=\"").append(url).append("\" style=\"color:").append(BRAND).append("\">").append(url).append("</a></p>")
+                .append("</td></tr>");
+        }
+        if (note != null) {
+            html.append("<tr><td style=\"padding:20px 32px 0;font-size:12px;line-height:1.6;color:").append(MUTED).append("\">")
+                .append(esc(note).replace("\n", "<br>")).append("</td></tr>");
+        }
+        html.append("<tr><td style=\"padding:24px 32px 28px\"><div style=\"border-top:1px solid #E5E7EB;padding-top:16px;font-size:12px;line-height:1.6;color:").append(MUTED).append("\">")
+            .append("이 메일은 발신 전용이라 답장을 받을 수 없어요.<br>")
+            .append("<a href=\"").append(esc(baseUrl)).append("\" style=\"color:").append(MUTED).append("\">개미레이더 바로가기</a> · ")
+            .append("<a href=\"").append(esc(inquiryUrl())).append("\" style=\"color:").append(MUTED).append("\">1:1 문의</a>")
+            .append("</div></td></tr></table></td></tr></table></body></html>");
+
+        StringBuilder text = new StringBuilder(heading).append("\n\n").append(toText(bodyHtml)).append("\n");
+        if (buttonUrl != null) text.append("\n").append(buttonLabel).append(": ").append(buttonUrl).append("\n");
+        if (note != null) text.append("\n").append(note).append("\n");
+        text.append("\n--\n이 메일은 발신 전용이라 답장을 받을 수 없어요.\n")
+            .append("개미레이더: ").append(baseUrl).append("\n1:1 문의: ").append(inquiryUrl()).append("\n");
+
+        callResend(mapper.writeValueAsString(Map.of(
             "from",    fromEmail,
             "to",      new String[]{ toEmail },
             "subject", subject,
-            "html",    html
-        ));
+            "html",    html.toString(),
+            "text",    text.toString()
+        )));
+    }
+
+    /**
+     * 우리가 만든 본문 HTML 을 글자로 바꾼다. 값은 이미 이스케이프돼 있어 태그로 오인되지 않는다.
+     * 정규식 대신 한 번만 훑는다(입력 길이에 비례, 반복 문자로 느려지지 않는다).
+     */
+    static String toText(String html) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c != '<') {
+                out.append(c);
+                continue;
+            }
+            int end = html.indexOf('>', i);
+            if (end < 0) {          // 뒤에 '>' 가 없으면 남은 글자를 그대로 둔다(다시 찾지 않는다)
+                out.append(html, i, html.length());
+                break;
+            }
+            String tag = html.substring(i + 1, end).toLowerCase();
+            if (tag.equals("br") || tag.equals("/p") || tag.equals("/div") || tag.equals("/tr")) out.append('\n');
+            else if (tag.equals("/td")) out.append(' ');
+            i = end;
+        }
+        return HtmlUtils.htmlUnescape(out.toString()).lines()
+                .map(String::strip).filter(line -> !line.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
 
     // 발송 실패(4xx/5xx)를 성공으로 처리하지 않도록 상태 코드를 확인한다.
-    private int callResend(String json) throws Exception {
+    private void callResend(String json) throws Exception {
         HttpResponse<String> response = httpClient.send(
             HttpRequest.newBuilder()
                 .uri(URI.create(RESEND_URL))
@@ -160,7 +216,6 @@ public class EmailService {
             log.error("[이메일] Resend 발송 실패: status={}", status);
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.");
         }
-        return status;
     }
 
     // 로그에 받는 사람 이메일(개인정보)을 그대로 남기지 않는다. 예) hong@test.com → ho***@test.com
