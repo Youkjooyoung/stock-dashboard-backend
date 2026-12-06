@@ -146,9 +146,9 @@ public class UserService {
 
     /**
      * 파일 앞부분(시그니처)으로 PNG·JPEG·GIF·WEBP 인지 확인한다. 브라우저가 보낸 Content-Type·파일명은 믿지 않는다.
-     * SVG 는 스크립트를 담을 수 있어 받지 않는다.
+     * SVG 는 스크립트를 담을 수 있어 받지 않는다. 문의·공지 첨부 이미지(AttachmentService)도 같은 검사를 쓴다.
      */
-    ImageType validateImageFile(MultipartFile file) throws IOException {
+    static ImageType validateImageFile(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("이미지 파일이 없습니다.");
         }

@@ -18,4 +18,6 @@ public class NoticeDto {
 	@JsonIgnore
 	private Long createdBy;
 	private Date createdAt;
+	/** 첨부 이미지(서명 주소). 목록 조회 때만 채운다. */
+	private java.util.List<ImageDto> images = java.util.List.of();
 }

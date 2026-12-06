@@ -29,6 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.stock.dashboard.controller.ChatController;
 import com.stock.dashboard.dao.AdminDao;
 import com.stock.dashboard.dao.ChatDao;
+import com.stock.dashboard.dao.ImageDao;
 import com.stock.dashboard.dao.InquiryDao;
 import com.stock.dashboard.dao.NoticeDao;
 import com.stock.dashboard.dao.RefreshTokenDao;
@@ -95,10 +96,10 @@ class ReviewNitRegressionTest {
         q.setUserEmail("me@test.com");
         q.setTitle("문의");
         when(inquiryDao.selectWithEmail(1L)).thenReturn(q);
-        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), email);
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), email, mock(ImageDao.class), mock(AttachmentService.class));
 
-        service.answer(1L, "답변");
-        service.answer(1L, "고친 답변");
+        service.answer(1L, "답변", null, null);
+        service.answer(1L, "고친 답변", null, null);
 
         verify(email, times(1)).sendInquiryAnsweredEmail("me@test.com", "문의");
     }
@@ -127,7 +128,7 @@ class ReviewNitRegressionTest {
         when(userDao.findProfileImageUrl(2)).thenReturn("https://img2");
         when(userDao.hardDeleteUser(1)).thenReturn(0);
         when(userDao.hardDeleteUser(2)).thenReturn(1);
-        AccountPurgeService service = new AccountPurgeService(s3, userDao);
+        AccountPurgeService service = new AccountPurgeService(s3, userDao, mock(ImageDao.class), mock(AttachmentService.class));
 
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -173,10 +174,10 @@ class ReviewNitRegressionTest {
     void noticeUpdate_nullPinnedKeepsValue() {
         NoticeDao dao = mock(NoticeDao.class);
         when(dao.updateNotice(any())).thenReturn(1);
-        NoticeService service = new NoticeService(dao, mock(UserDao.class));
+        NoticeService service = new NoticeService(dao, mock(UserDao.class), mock(ImageDao.class), mock(AttachmentService.class));
 
-        service.update(1L, "제목", "내용", null);
-        service.update(1L, "제목", "내용", true);
+        service.update(1L, "제목", "내용", null, null, null);
+        service.update(1L, "제목", "내용", true, null, null);
 
         ArgumentCaptor<NoticeDto> dto = ArgumentCaptor.forClass(NoticeDto.class);
         verify(dao, times(2)).updateNotice(dto.capture());

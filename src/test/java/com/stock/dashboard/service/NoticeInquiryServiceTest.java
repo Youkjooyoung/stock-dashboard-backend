@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import com.stock.dashboard.dao.ImageDao;
 import com.stock.dashboard.dao.InquiryDao;
 import com.stock.dashboard.dao.NoticeDao;
 import com.stock.dashboard.dao.StockDao;
@@ -31,7 +32,9 @@ import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.AiUsageDto;
 import com.stock.dashboard.dto.CollectGapDto;
 import com.stock.dashboard.dto.InquiryDto;
+import com.stock.dashboard.dto.ImageDto;
 import com.stock.dashboard.dto.NoticeDto;
+import com.stock.dashboard.dto.StoredImageDto;
 import com.stock.dashboard.dto.UserDto;
 import com.stock.dashboard.exception.BusinessException;
 
@@ -48,17 +51,17 @@ class NoticeInquiryServiceTest {
     @DisplayName("공지: 제목·내용을 다듬어 저장하고, 빈 제목·허용 밖 작성 주체는 거부")
     void noticeValidation() {
         NoticeDao dao = mock(NoticeDao.class);
-        NoticeService service = new NoticeService(dao, mock(UserDao.class));
+        NoticeService service = new NoticeService(dao, mock(UserDao.class), mock(ImageDao.class), mock(AttachmentService.class));
 
-        NoticeDto saved = service.create("admin", "  점검 안내 ", "내용", true, null);
+        NoticeDto saved = service.create("admin", "  점검 안내 ", "내용", true, null, null);
         assertThat(saved.getTitle()).isEqualTo("점검 안내");
         assertThat(saved.getPinned()).isEqualTo("Y");
         assertThat(saved.getSource()).isEqualTo("ADMIN");
-        assertThat(service.create("admin", "자동", "수집 완료", false, "SYSTEM").getSource()).isEqualTo("SYSTEM");
+        assertThat(service.create("admin", "자동", "수집 완료", false, "SYSTEM", null).getSource()).isEqualTo("SYSTEM");
 
-        assertThatThrownBy(() -> service.create("admin", " ", "내용", false, null)).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.create("admin", "제목", "내용", false, "HACKER")).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.create("admin", "제목", "가".repeat(NoticeService.CONTENT_MAX + 1), false, null))
+        assertThatThrownBy(() -> service.create("admin", " ", "내용", false, null, null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.create("admin", "제목", "내용", false, "HACKER", null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.create("admin", "제목", "가".repeat(NoticeService.CONTENT_MAX + 1), false, null, null))
                 .isInstanceOf(BusinessException.class);
     }
 
@@ -68,8 +71,8 @@ class NoticeInquiryServiceTest {
         NoticeDao dao = mock(NoticeDao.class);
         when(dao.updateNotice(any())).thenReturn(0);
         when(dao.softDelete(anyLong())).thenReturn(0);
-        NoticeService service = new NoticeService(dao, mock(UserDao.class));
-        assertThatThrownBy(() -> service.update(1L, "제목", "내용", false)).hasMessageContaining("찾을 수 없");
+        NoticeService service = new NoticeService(dao, mock(UserDao.class), mock(ImageDao.class), mock(AttachmentService.class));
+        assertThatThrownBy(() -> service.update(1L, "제목", "내용", false, null, null)).hasMessageContaining("찾을 수 없");
         assertThatThrownBy(() -> service.delete(1L)).hasMessageContaining("찾을 수 없");
     }
 
@@ -80,16 +83,16 @@ class NoticeInquiryServiceTest {
         UserDao userDao = mock(UserDao.class);
         when(userDao.findByEmail("me@test.com")).thenReturn(user(7));
         Clock clock = Clock.fixed(Instant.parse("2026-12-01T00:00:00Z"), ZoneOffset.UTC);
-        InquiryService service = new InquiryService(inquiryDao, userDao, mock(EmailService.class), clock);
+        InquiryService service = new InquiryService(inquiryDao, userDao, mock(EmailService.class), mock(ImageDao.class), mock(AttachmentService.class), clock);
 
-        for (int i = 0; i < InquiryService.MAX_PER_HOUR; i++) service.create("me@test.com", "제목", "내용");
-        assertThatThrownBy(() -> service.create("me@test.com", "제목", "내용")).hasMessageContaining("1시간에");
+        for (int i = 0; i < InquiryService.MAX_PER_HOUR; i++) service.create("me@test.com", "제목", "내용", null, null);
+        assertThatThrownBy(() -> service.create("me@test.com", "제목", "내용", null, null)).hasMessageContaining("1시간에");
 
         service.mine("me@test.com");
         verify(inquiryDao).selectByUserId(7);
 
-        assertThatThrownBy(() -> service.create(null, "제목", "내용")).hasMessageContaining("로그인");
-        assertThatThrownBy(() -> service.create("me@test.com", "", "내용")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.create(null, "제목", "내용", null, null)).hasMessageContaining("로그인");
+        assertThatThrownBy(() -> service.create("me@test.com", "", "내용", null, null)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -97,17 +100,17 @@ class NoticeInquiryServiceTest {
     void inquiryAnswer() {
         InquiryDao inquiryDao = mock(InquiryDao.class);
         when(inquiryDao.answer(eq(3L), anyString())).thenReturn(1);
-        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), mock(EmailService.class));
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), mock(EmailService.class), mock(ImageDao.class), mock(AttachmentService.class));
 
-        service.answer(3L, " 확인했습니다 ");
+        service.answer(3L, " 확인했습니다 ", null, null);
         ArgumentCaptor<String> answer = ArgumentCaptor.forClass(String.class);
         verify(inquiryDao).answer(eq(3L), answer.capture());
         assertThat(answer.getValue()).isEqualTo("확인했습니다");
 
-        assertThatThrownBy(() -> service.answer(3L, " ")).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> service.all("DROP")).isInstanceOf(BusinessException.class);
-        service.all(null);
-        verify(inquiryDao).selectAll(null);
+        assertThatThrownBy(() -> service.answer(3L, " ", null, null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.all("DROP", null)).isInstanceOf(BusinessException.class);
+        service.all(null, null);
+        verify(inquiryDao).selectAll(null, null);
     }
 
     @Test
@@ -118,16 +121,16 @@ class NoticeInquiryServiceTest {
         when(inquiryDao.answer(anyLong(), anyString())).thenReturn(1);
         when(inquiryDao.selectWithEmail(1L)).thenReturn(inquiry("me@test.com", "로그인 문의"));
         when(inquiryDao.selectWithEmail(2L)).thenReturn(inquiry("kakao_123@kakao.com", "제목"));
-        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), email);
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), email, mock(ImageDao.class), mock(AttachmentService.class));
 
-        service.answer(1L, "답변");
+        service.answer(1L, "답변", null, null);
         verify(email).sendInquiryAnsweredEmail("me@test.com", "로그인 문의");
 
-        service.answer(2L, "답변");
+        service.answer(2L, "답변", null, null);
         verify(email, never()).sendInquiryAnsweredEmail(eq("kakao_123@kakao.com"), anyString());
 
         doThrow(new RuntimeException("resend down")).when(email).sendInquiryAnsweredEmail(anyString(), anyString());
-        service.answer(1L, "답변");
+        service.answer(1L, "답변", null, null);
         verify(inquiryDao, times(3)).answer(anyLong(), anyString());
     }
 
@@ -172,5 +175,83 @@ class NoticeInquiryServiceTest {
         AiUsageLimiter limiter = new AiUsageLimiter(20, Clock.systemUTC());
         limiter.acquire("me@test.com");
         assertThat(limiter.usage("me@test.com")).isEqualTo(new AiUsageDto(1, 20, 60));
+    }
+
+    private static StoredImageDto image(long id, long owner, String kind) {
+        StoredImageDto i = new StoredImageDto();
+        i.setImageId(id);
+        i.setOwnerId(owner);
+        i.setKind(kind);
+        i.setS3Key("inquiries/" + id + ".png");
+        return i;
+    }
+
+    @Test
+    @DisplayName("문의 카테고리: 비우면 기타(ETC), 허용 목록 밖이면 거부. 관리자 필터도 허용 값만")
+    void inquiryCategory() {
+        InquiryDao inquiryDao = mock(InquiryDao.class);
+        UserDao userDao = mock(UserDao.class);
+        when(userDao.findByEmail("me@test.com")).thenReturn(user(7));
+        InquiryService service = new InquiryService(inquiryDao, userDao, mock(EmailService.class), mock(ImageDao.class), mock(AttachmentService.class));
+
+        assertThat(service.create("me@test.com", "제목", "내용", null, null).getCategory()).isEqualTo("ETC");
+        assertThat(service.create("me@test.com", "제목", "내용", "BUG", null).getCategory()).isEqualTo("BUG");
+        assertThatThrownBy(() -> service.create("me@test.com", "제목", "내용", "HACK", null)).hasMessageContaining("문의 종류");
+        assertThatThrownBy(() -> service.all(null, "HACK")).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("답변 수정: 남기지 않은 답변 이미지만 DB 에서 빼고 커밋 뒤 S3 에서 지운다. 문의 이미지는 건드리지 않는다")
+    void answerKeepsSelectedImages() {
+        InquiryDao inquiryDao = mock(InquiryDao.class);
+        ImageDao imageDao = mock(ImageDao.class);
+        AttachmentService attachments = mock(AttachmentService.class);
+        when(inquiryDao.answer(eq(3L), anyString())).thenReturn(1);
+        when(imageDao.selectInquiryImages(List.of(3L))).thenReturn(List.of(
+                image(10, 3, "ANSWER"), image(11, 3, "ANSWER"), image(12, 3, "QUESTION")));
+        when(attachments.upload(any(), eq("inquiries"), eq(1))).thenReturn(List.of("inquiries/new.png"));
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), mock(EmailService.class), imageDao, attachments);
+
+        service.answer(3L, "답변", List.of(10L), List.of());
+
+        verify(imageDao).insertInquiryImage(3L, "ANSWER", "inquiries/new.png");
+        verify(imageDao).deleteInquiryImages(List.of(11L));
+        verify(attachments).deleteAfterCommit(List.of("inquiries/11.png"));
+    }
+
+    @Test
+    @DisplayName("답변 JSON 저장(keepImageIds 없음)은 기존 답변 이미지를 그대로 둔다")
+    void answerWithoutKeepListKeepsAll() {
+        InquiryDao inquiryDao = mock(InquiryDao.class);
+        ImageDao imageDao = mock(ImageDao.class);
+        when(inquiryDao.answer(eq(3L), anyString())).thenReturn(1);
+        when(imageDao.selectInquiryImages(List.of(3L))).thenReturn(List.of(image(10, 3, "ANSWER")));
+        InquiryService service = new InquiryService(inquiryDao, mock(UserDao.class), mock(EmailService.class), imageDao, mock(AttachmentService.class));
+
+        service.answer(3L, "답변", null, null);
+        verify(imageDao, never()).deleteInquiryImages(any());
+    }
+
+    @Test
+    @DisplayName("내 문의 목록: 이미지를 한 번에 읽어 문의 이미지와 답변 이미지로 나눠 붙인다")
+    void mineSplitsImages() {
+        InquiryDao inquiryDao = mock(InquiryDao.class);
+        UserDao userDao = mock(UserDao.class);
+        ImageDao imageDao = mock(ImageDao.class);
+        AttachmentService attachments = mock(AttachmentService.class);
+        when(userDao.findByEmail("me@test.com")).thenReturn(user(7));
+        InquiryDto q = new InquiryDto();
+        q.setInquiryId(3L);
+        when(inquiryDao.selectByUserId(7)).thenReturn(List.of(q));
+        StoredImageDto question = image(12, 3, "QUESTION");
+        StoredImageDto answer = image(10, 3, "ANSWER");
+        when(imageDao.selectInquiryImages(List.of(3L))).thenReturn(List.of(answer, question));
+        when(attachments.toDtos(List.of(question))).thenReturn(List.of(new ImageDto(12, "q-url")));
+        when(attachments.toDtos(List.of(answer))).thenReturn(List.of(new ImageDto(10, "a-url")));
+        InquiryService service = new InquiryService(inquiryDao, userDao, mock(EmailService.class), imageDao, attachments);
+
+        InquiryDto loaded = service.mine("me@test.com").get(0);
+        assertThat(loaded.getImages()).extracting(ImageDto::url).containsExactly("q-url");
+        assertThat(loaded.getAnswerImages()).extracting(ImageDto::url).containsExactly("a-url");
     }
 }

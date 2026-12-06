@@ -13,8 +13,8 @@ public interface InquiryDao {
 
 	List<InquiryDto> selectByUserId(int userId);
 
-	/** status 가 null 이면 전체 */
-	List<InquiryDto> selectAll(@Param("status") String status);
+	/** status·category 가 null 이면 거르지 않는다 */
+	List<InquiryDto> selectAll(@Param("status") String status, @Param("category") String category);
 
 	int answer(@Param("inquiryId") long inquiryId, @Param("answer") String answer);
 

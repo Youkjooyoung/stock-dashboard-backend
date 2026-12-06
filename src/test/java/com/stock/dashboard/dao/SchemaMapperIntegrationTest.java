@@ -25,6 +25,7 @@ import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.PriceAlertDto;
 import com.stock.dashboard.dto.RefreshTokenDto;
 import com.stock.dashboard.dto.StockPriceDto;
+import com.stock.dashboard.dto.StoredImageDto;
 import com.stock.dashboard.dto.UserSocialDto;
 import com.stock.dashboard.dto.UserDto;
 
@@ -48,6 +49,7 @@ class SchemaMapperIntegrationTest {
     @Autowired private StockDao stockDao;
     @Autowired private UserSocialDao userSocialDao;
     @Autowired private CertificationUseDao certificationUseDao;
+    @Autowired private ImageDao imageDao;
     @Autowired private SqlSession sqlSession;
 
     private JdbcTemplate jdbc() {
@@ -135,6 +137,7 @@ class SchemaMapperIntegrationTest {
         int userId = newUser("q");
         InquiryDto q = new InquiryDto();
         q.setUserId(userId);
+        q.setCategory("ETC");
         q.setTitle("문의");
         q.setContent("내용");
         inquiryDao.insertInquiry(q);
@@ -273,6 +276,51 @@ class SchemaMapperIntegrationTest {
         assertThat(userSocialDao.fillProviderUserId(userId, "KAKAO", "u" + userId)).isEqualTo(1);
         assertThat(userSocialDao.fillProviderUserId(userId, "KAKAO", "other")).isZero();
         assertThat(userSocialDao.selectByProviderAndUserId("KAKAO", "u" + userId).getUserId()).isEqualTo(userId);
+    }
+
+    @Test
+    @DisplayName("문의 카테고리·첨부 이미지: 카테고리로 거르고, 이미지는 문의별로 읽고, 회원이 파기되면 함께 지워진다")
+    void inquiryCategoryAndImages() {
+        int userId = newUser("im");
+        InquiryDto q = new InquiryDto();
+        q.setUserId(userId);
+        q.setCategory("BUG");
+        q.setTitle("오류");
+        q.setContent("화면이 깨져요");
+        inquiryDao.insertInquiry(q);
+        String key = "inquiries/" + UUID.randomUUID() + ".png";
+        imageDao.insertInquiryImage(q.getInquiryId(), "QUESTION", key);
+        imageDao.insertInquiryImage(q.getInquiryId(), "ANSWER", "inquiries/" + UUID.randomUUID() + ".png");
+
+        assertThat(inquiryDao.selectAll(null, "BUG")).extracting(InquiryDto::getInquiryId).contains(q.getInquiryId());
+        assertThat(inquiryDao.selectAll(null, "AI")).extracting(InquiryDto::getInquiryId).doesNotContain(q.getInquiryId());
+        assertThat(inquiryDao.selectByUserId(userId).get(0).getCategory()).isEqualTo("BUG");
+        List<StoredImageDto> images = imageDao.selectInquiryImages(List.of(q.getInquiryId()));
+        assertThat(images).extracting(StoredImageDto::getKind).containsExactly("QUESTION", "ANSWER");
+        assertThat(images.get(0).getOwnerId()).isEqualTo(q.getInquiryId());
+        assertThat(imageDao.selectInquiryImageKeysByUser(userId)).hasSize(2).contains(key);
+
+        assertThat(imageDao.deleteInquiryImages(List.of(images.get(1).getImageId()))).isEqualTo(1);
+        userDao.softDeleteUser(userId, "test");
+        jdbc().update("DELETE FROM USERS WHERE USER_ID = ?", userId);
+        assertThat(jdbc().queryForObject("SELECT COUNT(*) FROM INQUIRY_IMAGE WHERE S3_KEY = ?", Integer.class, key)).isZero();
+    }
+
+    @Test
+    @DisplayName("공지 첨부 이미지: 공지별로 읽고 지운다")
+    void noticeImages() {
+        NoticeDto dto = new NoticeDto();
+        dto.setTitle("이미지 공지");
+        dto.setContent("내용");
+        dto.setPinned("N");
+        dto.setSource("ADMIN");
+        noticeDao.insertNotice(dto);
+        imageDao.insertNoticeImage(dto.getNoticeId(), "notices/" + UUID.randomUUID() + ".png");
+
+        List<StoredImageDto> images = imageDao.selectNoticeImages(List.of(dto.getNoticeId()));
+        assertThat(images).hasSize(1);
+        assertThat(images.get(0).getOwnerId()).isEqualTo(dto.getNoticeId());
+        assertThat(imageDao.deleteNoticeImages(List.of(images.get(0).getImageId()))).isEqualTo(1);
     }
 
     @Test

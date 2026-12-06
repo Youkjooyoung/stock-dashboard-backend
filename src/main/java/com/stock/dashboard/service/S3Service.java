@@ -10,12 +10,15 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.UUID;
 
-/** 프로필 이미지를 AWS S3 에 올리고 지운다. */
+/** 프로필 이미지(공개 주소)와 문의·공지 첨부 이미지(비공개, 서명 주소)를 AWS S3 에 올리고 지운다. */
 @Service
 public class S3Service {
 
@@ -31,7 +34,11 @@ public class S3Service {
     @Value("${cloud.aws.region}")
     private String region;
 
+    // 첨부 이미지 서명 주소의 유효 시간. 목록을 열 때마다 새로 만든다.
+    static final Duration PRESIGN_TTL = Duration.ofHours(1);
+
     private S3Client s3Client;
+    private S3Presigner presigner;
 
     @PostConstruct
     public void init() {
@@ -40,6 +47,31 @@ public class S3Service {
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(accessKey, secretKey)))
                 .build();
+        presigner = S3Presigner.builder()
+                .region(Region.of(region))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(accessKey, secretKey)))
+                .build();
+    }
+
+    /** 첨부 이미지를 올리고 S3 키를 돌려준다. 주소는 공개하지 않고 presignedUrl 로만 보여 준다. */
+    public String uploadPrivate(MultipartFile file, String folder, String ext, String contentType) throws IOException {
+        String key = folder + "/" + UUID.randomUUID() + ext;
+        s3Client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
+                RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
+        return key;
+    }
+
+    /** 서버에서 서명만 계산한다(S3 호출 없음). */
+    public String presignedUrl(String key) {
+        return presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(PRESIGN_TTL)
+                .getObjectRequest(b -> b.bucket(bucket).key(key))
+                .build()).url().toString();
+    }
+
+    public void deleteKey(String key) {
+        s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
     }
 
     /**
