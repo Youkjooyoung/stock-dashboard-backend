@@ -71,7 +71,8 @@ public class PortoneService {
         if (name.isBlank() || phone.isBlank()) {
             throw new BusinessException("본인인증 정보를 가져올 수 없습니다.");
         }
-        return Map.of("name", name, "phone", phone);
+        // 생년월일(YYYY-MM-DD, 선택 필드)은 가입 나이 확인에만 쓴다. 비어 있으면 가입 쪽에서 거부한다.
+        return Map.of("name", name, "phone", phone, "birth", body.path("birthday").asText(""));
     }
 
     private String getAccessToken() throws Exception {

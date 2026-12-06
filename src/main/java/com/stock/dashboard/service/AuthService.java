@@ -71,6 +71,7 @@ public class AuthService {
             throw new BusinessException("이미 사용 중인 이메일입니다.");
 
         Map<String, String> certData = portoneService.getCertification(req.getImpUid());
+        IdentityService.requireSignupAge(certData.get("birth"));
         // 이름·전화번호는 사용자가 보낸 값이 아니라 본인인증 결과와 같아야 한다.
         if (!certData.get("name").equals(req.getName())
                 || !IdentityService.normalizePhone(certData.get("phone")).equals(IdentityService.normalizePhone(req.getPhone())))
