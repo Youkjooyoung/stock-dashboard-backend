@@ -43,6 +43,21 @@ public class RequestLimiter {
         }
     }
 
+    /** 한도에 걸린 키가 다시 허용되기까지 남은 시간. 한도 미만이면 0. */
+    public Duration retryAfter(String key) {
+        Deque<Instant> calls = usage.get(key);
+        if (calls == null) return Duration.ZERO;
+        Instant now = clock.instant();
+        Instant windowStart = now.minus(window);
+        synchronized (calls) {
+            while (!calls.isEmpty() && !calls.peekFirst().isAfter(windowStart)) {
+                calls.pollFirst();
+            }
+            if (calls.size() < max) return Duration.ZERO;
+            return Duration.between(now, calls.peekFirst().plus(window));
+        }
+    }
+
     /** 허용되면 기록하고 true, 한도를 넘었으면 false. */
     public boolean tryAcquire(String key) {
         Instant now = clock.instant();

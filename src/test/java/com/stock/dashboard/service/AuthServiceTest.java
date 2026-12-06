@@ -258,7 +258,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("잠금 시간 안이면 올바른 비밀번호라도 15분 제한 안내")
+        @DisplayName("잠금 시간 안이면 올바른 비밀번호라도 남은 분 안내")
         void lockActive_rejects() {
             UserDto user = activeUser("me@test.com", "P@ssw0rd!");
             user.setAccountLocked("Y");
@@ -266,7 +266,7 @@ class AuthServiceTest {
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
 
             assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "P@ssw0rd!"), "1.2.3.4"))
-                    .hasMessageContaining("15분간");
+                    .hasMessageContaining("계정이 잠겼습니다. 1분 뒤");
             verify(userDao, never()).resetLoginFail(anyString());
         }
 
@@ -281,10 +281,10 @@ class AuthServiceTest {
                         .hasMessageContaining("남은 시도");
             }
             assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "wrong"), "6.6.6.6"))
-                    .hasMessageContaining("15분간");
+                    .hasMessageContaining("15분 뒤").hasMessageContaining("소셜 로그인");
             // 같은 IP 는 비밀번호가 맞아도 막힌다
             assertThatThrownBy(() -> authService.login(loginReq("me@test.com", "P@ssw0rd!"), "6.6.6.6"))
-                    .hasMessageContaining("15분간");
+                    .hasMessageContaining("분 뒤");
         }
 
         @Test
