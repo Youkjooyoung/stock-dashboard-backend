@@ -33,20 +33,29 @@ EOF
 
 cat > /usr/local/bin/stock-db-restore-drill <<'EOF'
 #!/usr/bin/env bash
-# root 소켓 접속(sudo mysql)으로 임시 DB 를 만들고, 끝나면(실패해도) 지운다.
+# 관리자 계정으로 임시 DB 를 만들고, 끝나면(실패해도) 지운다.
+# 관리자 접속: /etc/mysql/debian.cnf 가 있으면 그것, 없으면 MySQL root 비밀번호를 한 번 묻는다.
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "sudo 로 실행하십시오."; exit 1; }
+umask 077
+CNF=/etc/mysql/debian.cnf
+if [ ! -r "$CNF" ]; then
+  read -r -s -p "MySQL root 비밀번호: " PW; echo
+  CNF=$(mktemp); printf '[client]\nuser=root\npassword="%s"\n' "$PW" > "$CNF"; unset PW
+fi
+m() { mysql --defaults-file="$CNF" "$@"; }
+cleanup() { m -e "DROP DATABASE IF EXISTS stock_restore_drill" && echo "임시 DB 삭제"; [ "$CNF" = /etc/mysql/debian.cnf ] || rm -f "$CNF"; }
 E=/etc/stock-dashboard.env
 LIVE=$(grep -m1 '^DB_URL=' "$E" | cut -d= -f2- | sed -E 's#jdbc:mysql://[^/]+/([^?]+).*#\1#')
 F=$(ls -1t /var/backups/stock-dashboard/*.sql.gz | head -1)
 T=stock_restore_drill
-mysql -e "DROP DATABASE IF EXISTS $T; CREATE DATABASE $T"
-trap 'mysql -e "DROP DATABASE IF EXISTS stock_restore_drill"; echo "임시 DB 삭제"' EXIT
+trap cleanup EXIT
+m -e "DROP DATABASE IF EXISTS $T; CREATE DATABASE $T"
 echo "복원 중: $F"
-gunzip -c "$F" | mysql "$T"
+gunzip -c "$F" | m "$T"
 printf '%-24s %12s %12s\n' 테이블 백업 운영
-for t in $(mysql -N -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$T' ORDER BY 1"); do
-  printf '%-24s %12s %12s\n' "$t" "$(mysql -N -e "SELECT COUNT(*) FROM \`$T\`.\`$t\`")" "$(mysql -N -e "SELECT COUNT(*) FROM \`$LIVE\`.\`$t\`")"
+for t in $(m -N -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = '$T' ORDER BY 1"); do
+  printf '%-24s %12s %12s\n' "$t" "$(m -N -e "SELECT COUNT(*) FROM \`$T\`.\`$t\`")" "$(m -N -e "SELECT COUNT(*) FROM \`$LIVE\`.\`$t\`")"
 done
 echo "복원 성공. 백업 뒤 새로 쌓인 만큼만 운영 쪽이 많으면 정상입니다."
 EOF
