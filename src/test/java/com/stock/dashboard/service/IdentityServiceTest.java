@@ -1,6 +1,7 @@
 package com.stock.dashboard.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -421,6 +422,52 @@ class IdentityServiceTest {
             assertThat(res.get("name")).isEqualTo("홍길동");
             assertThat(res.get("phone")).isEqualTo("010-1234-5678");
             assertThat(res).doesNotContainKey("birth");
+        }
+
+        @Test
+        @DisplayName("[법] 만 14세 미만 인증 결과면 기존 회원 조회 전에 400 으로 막는다")
+        void verify_under14_rejectsBeforeLookup() throws Exception {
+            String turned13Today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString();
+            when(portoneService.getCertification("imp_7")).thenReturn(
+                    Map.of("name", "홍길동", "phone", "010-1234-5678", "birth", turned13Today));
+
+            assertThatThrownBy(() -> identityService.verifyCertification("imp_7"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("만 14세 미만은 가입할 수 없습니다.");
+            verify(userDao, never()).findActiveMemberByIdentity(anyString(), anyString());
+        }
+    }
+
+    @Nested
+    @DisplayName("[법] 가입 나이(만 14세 이상)")
+    class SignupAgeTest {
+        private final java.time.LocalDate today = java.time.LocalDate.of(2026, 12, 6);
+
+        @Test
+        @DisplayName("오늘 만 14세가 되면 통과, 생일이 하루 남았으면(만 13세) 거부")
+        void boundary() {
+            assertThatCode(() -> IdentityService.requireSignupAge("2012-12-06", today)).doesNotThrowAnyException();
+            assertThatThrownBy(() -> IdentityService.requireSignupAge("2012-12-07", today))
+                    .hasMessage("만 14세 미만은 가입할 수 없습니다.");
+        }
+
+        @Test
+        @DisplayName("2월 29일생은 평년에는 3월 1일에 한 살 더한다")
+        void leapDay() {
+            assertThat(IdentityService.age(java.time.LocalDate.of(2012, 2, 29), java.time.LocalDate.of(2026, 2, 28))).isEqualTo(13);
+            assertThat(IdentityService.age(java.time.LocalDate.of(2012, 2, 29), java.time.LocalDate.of(2026, 3, 1))).isEqualTo(14);
+            assertThatThrownBy(() -> IdentityService.requireSignupAge("2012-02-29", java.time.LocalDate.of(2026, 2, 28)))
+                    .hasMessageContaining("만 14세 미만");
+        }
+
+        @Test
+        @DisplayName("생년월일이 없거나 형식이 틀리면 거부한다(나이를 알 수 없음)")
+        void missingOrMalformed() {
+            for (String birthday : new String[] { null, "", "19900101", "1990-13-01" }) {
+                assertThatThrownBy(() -> IdentityService.requireSignupAge(birthday, today))
+                        .isInstanceOf(BusinessException.class)
+                        .hasMessageContaining("생년월일을 확인할 수 없습니다");
+            }
         }
     }
 

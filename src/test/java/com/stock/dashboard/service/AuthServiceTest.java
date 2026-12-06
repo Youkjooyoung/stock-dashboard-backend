@@ -230,6 +230,25 @@ class AuthServiceTest {
         }
 
         @Test
+        @DisplayName("[법] 만 14세 미만 인증 결과면 가입하지 않는다")
+        void signup_under14_rejected() throws Exception {
+            com.stock.dashboard.dto.UserSignupRequest req = new com.stock.dashboard.dto.UserSignupRequest();
+            req.setEmail("kid@test.com");
+            req.setPassword("P@ssw0rd!");
+            req.setNickname("kid");
+            req.setName("홍길동");
+            req.setPhone("01012345678");
+            req.setImpUid("imp_1");
+            String turned13Today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString();
+            when(portoneService.getCertification("imp_1"))
+                    .thenReturn(Map.of("name", "홍길동", "phone", "01012345678", "birth", turned13Today));
+
+            assertThatThrownBy(() -> authService.signup(req)).hasMessage("만 14세 미만은 가입할 수 없습니다.");
+            verify(userDao, never()).insertUser(any());
+            verify(identityService, never()).consumeCertification(anyString(), anyInt(), anyString());
+        }
+
+        @Test
         @DisplayName("탈퇴 처리 중인 이메일로는 본인인증을 쓰기 전에 막고 복구를 안내한다")
         void signup_withdrawnEmail_rejectedBeforeCertification() throws Exception {
             com.stock.dashboard.dto.UserSignupRequest req = new com.stock.dashboard.dto.UserSignupRequest();

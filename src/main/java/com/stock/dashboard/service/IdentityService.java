@@ -3,6 +3,10 @@ package com.stock.dashboard.service;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.Period;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -46,6 +50,9 @@ public class IdentityService {
     // 탈퇴 후 이 기간 안에는 계정을 복구할 수 있다. 지나면 AccountPurgeService 가 같은 값으로 파기한다.
     static final int            RECOVERY_DAYS = 14;
     private static final int    DELETE_REASON_MAX = 500;   // USERS.DELETE_REASON VARCHAR(500)
+    // 가입 가능한 만 나이. 나이는 한국 날짜로 센다(서버 시간대와 무관).
+    static final int            MIN_SIGNUP_AGE = 14;
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int    TEMP_PASSWORD_LENGTH = 10;
     // 헷갈리기 쉬운 글자(I, l, O, 0, 1)를 뺀 임시 비밀번호용 문자
     private static final String TEMP_PASSWORD_CHARS =
@@ -70,6 +77,7 @@ public class IdentityService {
      */
     public Map<String, Object> verifyCertification(String impUid) throws Exception {
         Map<String, String> cert = portoneService.getCertification(impUid);
+        requireSignupAge(cert.get("birth"));
         // 로그인 없이 부르는 API 라, impUid 만 알면 남의 실명·전화번호를 몇 번이든 볼 수 있었다. 한 번만 보여 준다.
         if (certificationUseDao.countByImpUid(impUid) > 0 || !certifyOnce.tryAcquire(impUid))
             throw new BusinessException(HttpStatus.CONFLICT, "이미 확인한 본인인증입니다. 다시 인증해주세요.");
@@ -224,6 +232,32 @@ public class IdentityService {
             log.error("[본인인증] PortOne 인증 조회 실패: {}", e.getMessage(), e);
             throw new BusinessException("본인인증 정보 확인에 실패했습니다.");
         }
+    }
+
+    /** 만 나이. 생일이 지나야 한 살 더한다(2월 29일생은 평년에는 3월 1일에). */
+    static int age(LocalDate birth, LocalDate today) {
+        return Period.between(birth, today).getYears();
+    }
+
+    /**
+     * 만 14세 미만은 법정대리인 동의 절차가 없어 가입을 막는다(개인정보 보호법 제22조의2).
+     * birthday 는 PortOne 본인인증 결과(YYYY-MM-DD)다. 없거나 형식이 틀리면 나이를 알 수 없으므로 막는다.
+     */
+    static void requireSignupAge(String birthday, LocalDate today) {
+        LocalDate birth;
+        try {
+            birth = LocalDate.parse(birthday == null ? "" : birthday);
+        } catch (DateTimeParseException e) {
+            // 생년월일 값은 개인정보라 남기지 않는다.
+            log.warn("[본인인증] 생년월일 없음 또는 형식 오류: length={}", birthday == null ? -1 : birthday.length());
+            throw new BusinessException("본인인증 결과에서 생년월일을 확인할 수 없습니다. 다시 인증해주세요.");
+        }
+        if (age(birth, today) < MIN_SIGNUP_AGE)
+            throw new BusinessException("만 14세 미만은 가입할 수 없습니다.");
+    }
+
+    static void requireSignupAge(String birthday) {
+        requireSignupAge(birthday, LocalDate.now(SEOUL));
     }
 
     static boolean isWithinRecoveryPeriod(UserDto deletedUser) {

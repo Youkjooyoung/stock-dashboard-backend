@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.stock.dashboard.service.EmailService;
 import com.stock.dashboard.service.PortoneService;
 
 @SpringBootTest
@@ -44,6 +45,8 @@ class AuthCertifyIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
 
     @MockitoBean private PortoneService portoneService;
+    // 가입 성공 경로가 인증 메일을 보내지 않게 한다.
+    @MockitoBean private EmailService   emailService;
 
     @BeforeEach
     void cleanDb() {
@@ -156,6 +159,51 @@ class AuthCertifyIntegrationTest {
                 .andExpect(jsonPath("$.existingProvider").value("EMAIL"))
                 .andExpect(jsonPath("$.existingMaskedEmail").value("ho***@naver.com"))
                 .andExpect(jsonPath("$.phone").value(CERT_PHONE_NORM));
+    }
+
+    // 오늘 만 13세가 된 생일(한국 날짜 기준)
+    private static String turned13Today() {
+        return java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusYears(13).toString();
+    }
+
+    private String signupBody(String impUid) {
+        return "{\"email\":\"new" + System.nanoTime() + "@test.com\",\"password\":\"P@ssw0rd!\",\"nickname\":\"신규" + System.nanoTime() % 1000
+                + "\",\"name\":\"" + CERT_NAME + "\",\"phone\":\"" + CERT_PHONE_NORM + "\",\"impUid\":\"" + impUid + "\"}";
+    }
+
+    @Test
+    @DisplayName("[법] 만 14세 미만 인증 결과면 /certify 는 400 과 안내 문구")
+    void certify_under14_rejected() throws Exception {
+        when(portoneService.getCertification(eq("imp_kid1"))).thenReturn(Map.of(
+                "name", CERT_NAME, "phone", CERT_PHONE, "birth", turned13Today()));
+
+        mockMvc.perform(post("/api/auth/certify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"impUid\":\"imp_kid1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("[법] /signup 은 만 14세 미만이면 400 으로 막고, 성인은 기존대로 가입된다")
+    void signup_ageCheck() throws Exception {
+        String kidImp = "imp_kid" + System.nanoTime();
+        when(portoneService.getCertification(eq(kidImp))).thenReturn(Map.of(
+                "name", CERT_NAME, "phone", CERT_PHONE, "birth", turned13Today()));
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(signupBody(kidImp)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("만 14세 미만은 가입할 수 없습니다."));
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isZero();
+
+        String adultImp = "imp_adult" + System.nanoTime();
+        stubCert(adultImp);
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(signupBody(adultImp)))
+                .andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM USERS", Integer.class)).isEqualTo(1);
     }
 
     private void stubCert(String impUid) throws Exception {

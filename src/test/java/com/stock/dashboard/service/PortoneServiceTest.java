@@ -56,7 +56,8 @@ class PortoneServiceTest {
 
         Map<String, String> cert = portoneService.getCertification("imp_123456789012");
 
-        assertThat(cert).containsEntry("name", "홍길동").containsEntry("phone", "01012345678");
+        assertThat(cert).containsEntry("name", "홍길동").containsEntry("phone", "01012345678")
+                .containsEntry("birth", "1990-01-01");
     }
 
     @Test
