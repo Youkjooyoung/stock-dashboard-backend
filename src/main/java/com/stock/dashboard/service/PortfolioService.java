@@ -49,23 +49,23 @@ public class PortfolioService {
     public void addPortfolio(String email, PortfolioDto dto) {
         UserDto user = userService.getUser(email);
         if (dto.getTicker() == null || !InputValidator.isTicker(dto.getTicker().toUpperCase()))
-            throw new BusinessException("종목코드 형식이 올바르지 않습니다.");
+            throw new BusinessException("종목코드 형식이 올바르지 않아요.");
         StockItemDto item = stockDao.selectItemByTicker(dto.getTicker().toUpperCase());
         if (item == null)
-            throw new BusinessException("수집 중인 종목만 담을 수 있습니다. 종목 검색에서 골라 주세요.");
+            throw new BusinessException("수집 중인 종목만 담을 수 있어요. 종목 검색에서 골라 주세요.");
         if (!(dto.getQuantity() > 0) || dto.getQuantity() > MAX_QUANTITY)
-            throw new BusinessException("보유수량이 올바르지 않습니다.");
+            throw new BusinessException("보유수량이 올바르지 않아요.");
         // QUANTITY 는 DECIMAL(10,2). 0.001 은 0.00 으로 반올림돼 CHECK(>0) 위반 500 이 났다.
         if (java.math.BigDecimal.valueOf(dto.getQuantity()).stripTrailingZeros().scale() > 2)
-            throw new BusinessException("보유수량은 소수 둘째 자리까지 입력할 수 있습니다.");
+            throw new BusinessException("보유수량은 소수 둘째 자리까지 입력할 수 있어요.");
         if (dto.getBuyPrice() <= 0 || dto.getBuyPrice() > Integer.MAX_VALUE)
-            throw new BusinessException("매수가가 올바르지 않습니다.");
+            throw new BusinessException("매수가가 올바르지 않아요.");
         if (!isPastOrToday(dto.getBuyDate()))
-            throw new BusinessException("매수일은 오늘 이전의 실제 날짜(YYYYMMDD)여야 합니다.");
+            throw new BusinessException("매수일은 오늘 이전의 실제 날짜(YYYYMMDD)로 입력해 주세요.");
         // 회원 행을 잠근 뒤 세서, 동시에 여러 번 보내도 상한을 넘지 않는다(가격 알림과 같은 방식).
         userDao.lockUser(user.getUserId());
         if (portfolioDao.countByUserId(user.getUserId()) >= MAX_ITEMS)
-            throw new BusinessException("보유 종목은 최대 " + MAX_ITEMS + "개까지 등록할 수 있습니다.");
+            throw new BusinessException("보유 종목은 최대 " + MAX_ITEMS + "개까지 등록할 수 있어요.");
 
         dto.setUserId(user.getUserId());
         dto.setItemId(item.getItemId());

@@ -37,7 +37,7 @@ public class AttachmentService {
     public List<String> upload(List<MultipartFile> files, String folder, int kept) {
         List<MultipartFile> list = files == null ? List.of() : files.stream().filter(f -> f != null && !f.isEmpty()).toList();
         if (kept + list.size() > MAX_IMAGES)
-            throw new BusinessException("이미지는 " + MAX_IMAGES + "장까지 첨부할 수 있습니다.");
+            throw new BusinessException("이미지는 " + MAX_IMAGES + "장까지 첨부할 수 있어요.");
         List<String> keys = new ArrayList<>();
         try {
             List<UserService.ImageType> types = new ArrayList<>();

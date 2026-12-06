@@ -1,13 +1,16 @@
 package com.stock.dashboard.security;
 
+import java.io.IOException;
 import java.util.List;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -15,6 +18,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.stock.dashboard.config.GlobalExceptionHandler;
 
 import lombok.RequiredArgsConstructor;
 
@@ -83,6 +88,8 @@ public class SecurityConfig {
                     "/api/auth/check-deleted",
                     "/api/auth/kakao/**",
                     "/api/auth/google/**",
+                    // 소셜 첫 가입(가입 토큰 + 본인인증). 아직 계정이 없어 로그인할 수 없다.
+                    "/api/auth/social/signup",
                     "/api/news/**",
                     "/ws/**",
                     "/actuator/health"
@@ -102,7 +109,23 @@ public class SecurityConfig {
                 ).hasRole("ADMIN")
                 .anyRequest().authenticated()
             )
+            // 로그인이 없거나 토큰이 무효·만료면 401, 권한이 모자라면 403. 둘 다 {"message"} 로 이유를 준다.
+            // 기본값은 모두 message 없는 403 이라, 프론트가 만료된 토큰을 갱신하지 못하고 이유도 보여 주지 못했다(프론트는 401 에 갱신한다).
+            .exceptionHandling(e -> e
+                .authenticationEntryPoint((req, res, ex) -> writeMessage(res, HttpStatus.UNAUTHORIZED,
+                        "expired".equals(req.getAttribute(JwtAuthFilter.TOKEN_ERROR_ATTR))
+                                ? "로그인이 만료됐어요. 다시 로그인해 주세요."
+                                : GlobalExceptionHandler.messageFor(HttpStatus.UNAUTHORIZED)))
+                .accessDeniedHandler((req, res, ex) -> writeMessage(res, HttpStatus.FORBIDDEN,
+                        GlobalExceptionHandler.messageFor(HttpStatus.FORBIDDEN))))
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    // 문구는 이 클래스·GlobalExceptionHandler 의 상수라 따옴표·역슬래시가 없다.
+    private static void writeMessage(HttpServletResponse res, HttpStatus status, String message) throws IOException {
+        res.setStatus(status.value());
+        res.setContentType("application/json;charset=UTF-8");
+        res.getWriter().write("{\"message\":\"" + message + "\"}");
     }
 }

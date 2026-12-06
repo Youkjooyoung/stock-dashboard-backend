@@ -2,6 +2,8 @@ package com.stock.dashboard.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
@@ -70,28 +72,48 @@ class SecurityConfigAuthorizationTest {
         mockMvc.perform(get("/api/notices"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/admin/notices"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void anonymousUserCannotReadOperationalMetrics() throws Exception {
         mockMvc.perform(get("/actuator/env"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void anonymousUserCannotStartCollection() throws Exception {
         mockMvc.perform(post("/api/stock/prices/005930/collect"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/api/stock/collect"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     @WithMockUser(roles = "USER")
+    @org.junit.jupiter.api.DisplayName("권한이 모자라면 403 과 이유(message)")
     void normalUserCannotStartCollection() throws Exception {
         mockMvc.perform(post("/api/stock/prices/005930/collect"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("이 기능을 쓸 권한이 없어요."));
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("[회귀] 토큰 없음·무효는 401 '로그인이 필요해요', 만료는 403 이 아니라 401 '로그인이 만료됐어요'(프론트가 401 에 토큰을 갱신한다)")
+    void unauthenticated_is401WithReason() throws Exception {
+        mockMvc.perform(post("/api/stock/collect"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("로그인이 필요해요."));
+
+        when(jwtUtil.isExpiredAccess("broken")).thenReturn(false);
+        mockMvc.perform(post("/api/stock/collect").header("Authorization", "Bearer broken"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("로그인이 필요해요."));
+
+        when(jwtUtil.isExpiredAccess("expired")).thenReturn(true);
+        mockMvc.perform(post("/api/stock/collect").header("Authorization", "Bearer expired"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("로그인이 만료됐어요. 다시 로그인해 주세요."));
     }
 
     @Test

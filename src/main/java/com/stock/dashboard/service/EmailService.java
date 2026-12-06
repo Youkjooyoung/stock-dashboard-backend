@@ -1,5 +1,6 @@
 package com.stock.dashboard.service;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -42,6 +43,7 @@ public class EmailService {
     private static final String BRAND      = "#007A72";   // 사이트 민트의 글자용 색. 흰 글자 대비 5.2:1
     private static final String MUTED      = "#6B7280";
     private static final String BOX        = "background:#F4F6F8;border-radius:8px;padding:14px 16px;margin:16px 0";
+    public static final String SEND_FAILED = "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.";
     private static final String IGNORE_ME  = "본인이 요청하지 않았다면 이 메일을 무시하세요.";
 
     public void sendVerificationEmail(String toEmail, String token) throws Exception {
@@ -200,8 +202,11 @@ public class EmailService {
     }
 
     // 발송 실패(4xx/5xx)를 성공으로 처리하지 않도록 상태 코드를 확인한다.
+    // 연결 실패·시간 초과도 500 이 아니라 502 로 알린다(원인은 클래스 이름만 로그에).
     private void callResend(String json) throws Exception {
-        HttpResponse<String> response = httpClient.send(
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(
             HttpRequest.newBuilder()
                 .uri(URI.create(RESEND_URL))
                 .timeout(HttpClientConfig.REQUEST_TIMEOUT)
@@ -210,11 +215,15 @@ public class EmailService {
                 .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build(),
             HttpResponse.BodyHandlers.ofString()
-        );
+            );
+        } catch (IOException e) {
+            log.error("[이메일] Resend 연결 실패: {}", e.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, SEND_FAILED);
+        }
         int status = response.statusCode();
         if (status < 200 || status >= 300) {
             log.error("[이메일] Resend 발송 실패: status={}", status);
-            throw new BusinessException(HttpStatus.BAD_GATEWAY, "메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.");
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, SEND_FAILED);
         }
     }
 

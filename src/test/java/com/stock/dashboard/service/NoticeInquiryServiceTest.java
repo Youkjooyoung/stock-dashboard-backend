@@ -160,7 +160,7 @@ class NoticeInquiryServiceTest {
     @DisplayName("투자 성향: 허용 값과 null(해제)만 저장")
     void investStyle() {
         UserDao userDao = mock(UserDao.class);
-        UserService service = new UserService(null, mock(StockDao.class), userDao, null, null);
+        UserService service = new UserService(null, mock(StockDao.class), userDao, null, null, null);
         service.updateInvestStyle("me@test.com", "LONG");
         service.updateInvestStyle("me@test.com", null);
         verify(userDao).updateInvestStyle("me@test.com", "LONG");

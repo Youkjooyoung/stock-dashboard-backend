@@ -122,6 +122,17 @@ class EmailServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("Resend 연결 실패·시간 초과는 500 이 아니라 502 와 안내 문구")
+    void resendConnectionFailure_is502() throws Exception {
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenThrow(new java.net.http.HttpTimeoutException("timeout"));
+        assertThatThrownBy(() -> service.sendVerificationEmail("me@test.com", "t"))
+                .hasMessage("메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.")
+                .extracting(e -> ((BusinessException) e).getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_GATEWAY);
+    }
+
+    @Test
     @DisplayName("Resend 가 4xx 를 돌려주면 발송 실패(BusinessException)")
     void resendError() {
         when(response.statusCode()).thenReturn(403);

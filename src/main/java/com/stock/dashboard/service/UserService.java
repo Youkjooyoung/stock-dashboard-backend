@@ -34,6 +34,7 @@ public class UserService {
     private final UserDao        userDao;
     private final UserSocialDao  userSocialDao;
     private final S3Service      s3Service;
+    private final KakaoUnlinkClient kakaoUnlink;
 
     private static final long MAX_PROFILE_IMAGE_BYTES = 5L * 1024 * 1024;
 
@@ -50,7 +51,7 @@ public class UserService {
 
     public void updateInvestStyle(String email, String investStyle) {
         if (investStyle != null && !INVEST_STYLES.contains(investStyle))
-            throw new BusinessException("투자 성향은 SHORT, LONG, STABLE 중 하나이거나 비워야 합니다.");
+            throw new BusinessException("투자 성향을 다시 선택해 주세요.");
         userDao.updateInvestStyle(email, investStyle);
     }
 
@@ -98,7 +99,7 @@ public class UserService {
         UserDto user = getUser(email);
         // DB 비교는 대소문자를 가리지 않는다. 내 닉네임의 대소문자만 바꾸는 것은 중복이 아니다.
         if (!nickname.equalsIgnoreCase(user.getNickname()) && checkNicknameExists(nickname))
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요.");
         user.setNickname(nickname);
         userDao.updateNickname(user);
     }
@@ -112,11 +113,14 @@ public class UserService {
         String target = provider.toUpperCase();
         // 메일 인증을 안 한 회원은 비밀번호로 들어올 수 없다. 마지막 소셜 연동까지 끊으면 다시 들어올 방법이 없었다
         // (본인인증으로 NAME 이 채워진 미인증 회원은 소셜 로그인도 "메일 인증 먼저"로 막힌다).
+        List<UserSocialDto> links = userSocialDao.selectByUserId(user.getUserId());
         boolean hasOtherLogin = "Y".equals(user.getEmailVerified())
-                || userSocialDao.selectByUserId(user.getUserId()).stream().anyMatch(s -> !target.equals(s.getProvider()));
+                || links.stream().anyMatch(s -> !target.equals(s.getProvider()));
         if (!hasOtherLogin)
-            throw new BusinessException(HttpStatus.CONFLICT, "다른 로그인 수단이 없어 연동을 해제할 수 없습니다. 이메일 인증을 먼저 완료해주세요.");
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 로그인 수단이 없어 연동을 해제할 수 없어요. 이메일 인증을 먼저 마쳐 주세요.");
         userSocialDao.deleteSocial(user.getUserId(), target);
+        links.stream().filter(s -> target.equals(s.getProvider()))
+                .forEach(s -> kakaoUnlink.unlinkIfKakao(s.getProvider(), s.getProviderUserId()));
     }
 
     public long getUserId(String email) {
@@ -125,7 +129,7 @@ public class UserService {
 
     public UserDto getUser(String email) {
         UserDto user = email != null ? userDao.findByEmail(email) : null;
-        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "사용자 정보를 찾을 수 없습니다. 다시 로그인해주세요.");
+        if (user == null) throw new BusinessException(HttpStatus.UNAUTHORIZED, "사용자 정보를 찾을 수 없어요. 다시 로그인해 주세요.");
         return user;
     }
 
@@ -137,7 +141,7 @@ public class UserService {
         String newImageUrl = s3Service.upload(file, "profiles", type.ext(), type.contentType());
         if (userDao.updateProfileImageUrl(userId, newImageUrl, currentImageUrl) == 0) {
             s3Service.delete(newImageUrl);
-            throw new BusinessException(HttpStatus.CONFLICT, "다른 요청이 먼저 사진을 바꿨습니다. 다시 시도해주세요.");
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 요청이 먼저 사진을 바꿨어요. 다시 시도해 주세요.");
         }
         // 새 사진은 이미 저장됐다. 예전 사진 삭제가 실패해도 500 으로 돌려주지 않는다(재시도하면 고아 파일만 늘었다).
         try {
@@ -156,10 +160,10 @@ public class UserService {
      */
     static ImageType validateImageFile(MultipartFile file) throws IOException {
         if (file == null || file.isEmpty()) {
-            throw new BusinessException("이미지 파일이 없습니다.");
+            throw new BusinessException("이미지 파일이 없어요.");
         }
         if (file.getSize() > MAX_PROFILE_IMAGE_BYTES) {
-            throw new BusinessException("파일 크기는 5MB 이하만 가능합니다.");
+            throw new BusinessException("파일은 5MB까지 올릴 수 있어요.");
         }
         byte[] h;
         try (var in = file.getInputStream()) {
@@ -174,6 +178,6 @@ public class UserService {
         if (h.length >= 12 && h[0] == 'R' && h[1] == 'I' && h[2] == 'F' && h[3] == 'F'
                 && h[8] == 'W' && h[9] == 'E' && h[10] == 'B' && h[11] == 'P')
             return new ImageType(".webp", "image/webp");
-        throw new BusinessException("PNG·JPG·GIF·WEBP 이미지만 업로드할 수 있습니다.");
+        throw new BusinessException("PNG·JPG·GIF·WEBP 이미지만 올릴 수 있어요.");
     }
 }

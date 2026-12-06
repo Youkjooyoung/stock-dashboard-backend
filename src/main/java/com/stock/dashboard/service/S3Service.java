@@ -1,10 +1,12 @@
 package com.stock.dashboard.service;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -13,13 +15,17 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
+import com.stock.dashboard.exception.BusinessException;
+
 import jakarta.annotation.PostConstruct;
+import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.UUID;
 
 /** 프로필 이미지(공개 주소)와 문의·공지 첨부 이미지(비공개, 서명 주소)를 AWS S3 에 올리고 지운다. */
+@Slf4j
 @Service
 public class S3Service {
 
@@ -55,6 +61,10 @@ public class S3Service {
         try (InputStream in = file.getInputStream()) {
             s3Client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
                     RequestBody.fromInputStream(in, file.getSize()));
+        } catch (SdkException | IOException e) {
+            // S3 장애·권한 오류를 500 으로 가리지 않는다. 원인은 클래스 이름만 남긴다(메시지에 버킷·키가 들어 있다).
+            log.error("[S3] 업로드 실패: {}", e.getClass().getSimpleName());
+            throw new BusinessException(HttpStatus.BAD_GATEWAY, "이미지를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
         }
         return key;
     }

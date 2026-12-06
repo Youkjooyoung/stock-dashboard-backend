@@ -53,6 +53,22 @@ class JwtUtilTest {
     }
 
     @Test
+    @DisplayName("[보안] 소셜 가입 토큰은 소셜 신원을 담고, 액세스·본인인증 토큰과 서로 대신 쓰이지 않는다")
+    void socialSignupToken_typeIsolated() {
+        String token = jwtUtil.generateSocialSignupToken("KAKAO", "4001", "user@test.com");
+
+        assertThat(jwtUtil.parseSocialSignup(token).getSubject()).isEqualTo("user@test.com");
+        assertThat(jwtUtil.parseSocialSignup(token).get(JwtUtil.CLAIM_PROVIDER, String.class)).isEqualTo("KAKAO");
+        assertThat(jwtUtil.parseSocialSignup(token).get(JwtUtil.CLAIM_PROVIDER_USER_ID, String.class)).isEqualTo("4001");
+        assertThat(jwtUtil.parseAccess(token)).isNull();
+        assertThat(jwtUtil.getEmailFromVerifyToken(token)).isNull();
+        assertThat(jwtUtil.parseSocialSignup(jwtUtil.generateAccessToken("user@test.com", "USER"))).isNull();
+        assertThat(jwtUtil.parseSocialSignup(jwtUtil.generateVerifyToken("user@test.com"))).isNull();
+        assertThat(jwtUtil.parseSocialSignup(null)).isNull();
+        assertThat(jwtUtil.parseSocialSignup(new JwtUtil("other-access-secret-key-for-testing-only-32chars!", "other-refresh-secret-key-for-testing-only-32chars").generateSocialSignupToken("KAKAO", "4001", "user@test.com"))).isNull();
+    }
+
+    @Test
     @DisplayName("refreshKey로 서명된 토큰은 parseAccess 에서 거부된다")
     void accessValidation_rejectsRefreshToken() {
         String refreshToken = jwtUtil.generateRefreshToken("user@test.com");

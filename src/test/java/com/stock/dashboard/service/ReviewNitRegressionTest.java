@@ -113,7 +113,7 @@ class ReviewNitRegressionTest {
         when(s3.upload(any(), anyString(), anyString(), anyString())).thenReturn("https://new");
         when(userDao.updateProfileImageUrl(1L, "https://new", "https://old")).thenReturn(1);
         doThrow(new RuntimeException("s3 down")).when(s3).delete("https://old");
-        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3);
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3, mock(KakaoUnlinkClient.class));
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
         assertThat(service.updateProfileImage(1L, new MockMultipartFile("file", "a.png", "image/png", png))).isEqualTo("https://new");
@@ -127,7 +127,7 @@ class ReviewNitRegressionTest {
         S3Service s3 = mock(S3Service.class);
         when(userDao.findProfileImageUrl(1L)).thenReturn("https://old");
         when(s3.upload(any(), anyString(), anyString(), anyString())).thenReturn("https://new");
-        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3);
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3, mock(KakaoUnlinkClient.class));
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
         assertThatThrownBy(() -> service.updateProfileImage(1L, new MockMultipartFile("file", "a.png", "image/png", png)))
@@ -145,7 +145,7 @@ class ReviewNitRegressionTest {
         me.setNickname("ant");
         when(userDao.findByEmail("me@test.com")).thenReturn(me);
         when(userDao.checkNicknameExists("ANT")).thenReturn(1);
-        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), mock(S3Service.class));
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), mock(S3Service.class), mock(KakaoUnlinkClient.class));
 
         service.updateNickname("me@test.com", "ANT");
 
@@ -154,7 +154,7 @@ class ReviewNitRegressionTest {
     }
 
     @Test
-    @DisplayName("파기: 그사이 복구된 회원(0행)은 사진을 지우지 않고, 지운 회원의 사진은 커밋 뒤에만 지운다")
+    @DisplayName("파기: 그사이 복구된 회원(0행)은 사진을 지우지 않고, 지운 회원의 사진·카카오 연결 끊기는 커밋 뒤에만 한다")
     void purge_deletesImageOnlyAfterCommit() {
         UserDao userDao = mock(UserDao.class);
         S3Service s3 = mock(S3Service.class);
@@ -162,7 +162,13 @@ class ReviewNitRegressionTest {
         when(userDao.findProfileImageUrl(2)).thenReturn("https://img2");
         when(userDao.hardDeleteUser(1)).thenReturn(0);
         when(userDao.hardDeleteUser(2)).thenReturn(1);
-        AccountPurgeService service = new AccountPurgeService(s3, userDao, mock(ImageDao.class), mock(AttachmentService.class));
+        UserSocialDao socialDao = mock(UserSocialDao.class);
+        KakaoUnlinkClient kakao = mock(KakaoUnlinkClient.class);
+        com.stock.dashboard.dto.UserSocialDto kakaoLink = new com.stock.dashboard.dto.UserSocialDto();
+        kakaoLink.setProvider("KAKAO");
+        kakaoLink.setProviderUserId("4002");
+        when(socialDao.selectByUserId(2)).thenReturn(java.util.List.of(kakaoLink));
+        AccountPurgeService service = new AccountPurgeService(s3, userDao, mock(ImageDao.class), mock(AttachmentService.class), socialDao, kakao);
 
         TransactionSynchronizationManager.initSynchronization();
         try {
@@ -171,8 +177,10 @@ class ReviewNitRegressionTest {
 
             service.purge(user(2, "b@test.com"));
             verify(s3, never()).delete(anyString());
+            verify(kakao, never()).unlinkIfKakao(anyString(), anyString());   // 카카오 연결 끊기도 커밋 뒤에만
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
             verify(s3).delete("https://img2");
+            verify(kakao).unlinkIfKakao("KAKAO", "4002");
             verify(s3, never()).delete("https://img1");
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -180,27 +188,41 @@ class ReviewNitRegressionTest {
     }
 
     @Test
-    @DisplayName("채팅: content 가 null 이면 무시하고, 200자를 넘으면 이모지를 반으로 자르지 않는다")
-    void chat_nullContentAndEmojiTruncation() {
+    @DisplayName("채팅: 빈 내용·200자 초과·도배는 저장하지 않고 보낸 사람에게만 이유를 보낸다. 이모지는 한 글자로 센다")
+    void chat_rejectionsSendReasonToSender() {
         ChatDao chatDao = mock(ChatDao.class);
         StockDao stockDao = mock(StockDao.class);
         UserDao userDao = mock(UserDao.class);
         when(userDao.findByEmail("me@test.com")).thenReturn(user(1, "me@test.com"));
         when(stockDao.selectItemByTicker("005930")).thenReturn(new StockItemDto());
-        ChatController chat = new ChatController(chatDao, stockDao, userDao, mock(SimpMessagingTemplate.class));
+        SimpMessagingTemplate template = mock(SimpMessagingTemplate.class);
+        ChatController chat = new ChatController(chatDao, stockDao, userDao, template);
         Principal me = () -> "me@test.com";
 
         Map<String, String> nullContent = new HashMap<>();
         nullContent.put("content", null);
         chat.sendMessage("005930", nullContent, me);
-        verify(chatDao, never()).insertMessage(any());
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "메시지를 입력해 주세요."));
 
         chat.sendMessage("005930", Map.of("content", "a" + "😀".repeat(200)), me);
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "메시지는 200자까지 보낼 수 있어요."));
+        verify(chatDao, never()).insertMessage(any());
+
+        chat.sendMessage("005930", Map.of("content", "😀".repeat(200)), me);
         ArgumentCaptor<ChatMessageDto> saved = ArgumentCaptor.forClass(ChatMessageDto.class);
         verify(chatDao).insertMessage(saved.capture());
-        String content = saved.getValue().getContent();
-        assertThat(content.codePointCount(0, content.length())).isEqualTo(200);
-        assertThat(Character.isHighSurrogate(content.charAt(content.length() - 1))).isFalse();
+        assertThat(saved.getValue().getContent()).isEqualTo("😀".repeat(200));
+
+        for (int i = 0; i < 5; i++) chat.sendMessage("005930", Map.of("content", "hi"), me); // 10초에 5개까지
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors",
+                Map.of("message", "메시지를 너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요."));
+
+        // 도배 한도가 남은 새 컨트롤러로 없는 종목을 확인한다.
+        new ChatController(chatDao, stockDao, userDao, template).sendMessage("000000", Map.of("content", "hi"), me);
+        verify(template).convertAndSendToUser("me@test.com", "/queue/errors", Map.of("message", "없는 종목이에요."));
+
+        assertThat(chat.handleSendError(new RuntimeException("db down")))
+                .containsEntry("message", "메시지를 보내지 못했어요. 잠시 후 다시 시도해 주세요.");
     }
 
     @Test
