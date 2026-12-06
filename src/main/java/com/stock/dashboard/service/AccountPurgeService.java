@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.stock.dashboard.dao.ImageDao;
 import com.stock.dashboard.dao.UserDao;
 import com.stock.dashboard.dto.UserDto;
 
@@ -28,6 +29,8 @@ public class AccountPurgeService {
 
     private final S3Service s3Service;
     private final UserDao   userDao;
+    private final ImageDao  imageDao;
+    private final AttachmentService attachments;
 
     static final int UNVERIFIED_DAYS = 7;
 
@@ -46,6 +49,8 @@ public class AccountPurgeService {
     @Transactional
     public void purge(UserDto user) {
         String imageUrl = userDao.findProfileImageUrl(user.getUserId());
+        // 문의·답변 첨부 이미지도 개인정보다. 행은 CASCADE 로 지워지니 키를 먼저 읽어 둔다.
+        List<String> inquiryImageKeys = imageDao.selectInquiryImageKeysByUser(user.getUserId());
         // 목록을 읽은 뒤 복구된 회원은 지워지지 않는다(0행). 그때는 사진도 남긴다.
         if (userDao.hardDeleteUser(user.getUserId()) == 0) {
             log.info("[파기] 그사이 복구된 회원이라 건너뜀 userId={}", user.getUserId());
@@ -61,6 +66,7 @@ public class AccountPurgeService {
                 } catch (Exception e) {
                     log.warn("[파기] 프로필 사진 삭제 실패 userId={}: {}", user.getUserId(), e.getMessage());
                 }
+                attachments.deleteQuietly(inquiryImageKeys);
             }
         });
         log.info("[파기] 탈퇴 회원 개인정보 파기 userId={}", user.getUserId());

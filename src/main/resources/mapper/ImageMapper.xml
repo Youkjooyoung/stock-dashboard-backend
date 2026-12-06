@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stock.dashboard.dao.ImageDao">
+
+    <insert id="insertInquiryImage">
+        INSERT INTO INQUIRY_IMAGE (INQUIRY_ID, KIND, S3_KEY, CREATED_AT)
+        VALUES (#{inquiryId}, #{kind}, #{s3Key}, NOW())
+    </insert>
+
+    <!-- 목록 화면용: 여러 문의의 이미지를 한 번에 읽는다(문의마다 따로 읽지 않게). 올린 순서대로. -->
+    <select id="selectInquiryImages" resultType="com.stock.dashboard.dto.StoredImageDto">
+        SELECT IMAGE_ID, INQUIRY_ID AS OWNER_ID, KIND, S3_KEY
+        FROM INQUIRY_IMAGE
+        WHERE INQUIRY_ID IN
+        <foreach collection="inquiryIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY IMAGE_ID
+    </select>
+
+    <delete id="deleteInquiryImages">
+        DELETE FROM INQUIRY_IMAGE
+        WHERE IMAGE_ID IN
+        <foreach collection="imageIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <select id="selectInquiryImageKeysByUser" resultType="string">
+        SELECT I.S3_KEY
+        FROM INQUIRY_IMAGE I
+        JOIN INQUIRY Q ON Q.INQUIRY_ID = I.INQUIRY_ID
+        WHERE Q.USER_ID = #{userId}
+    </select>
+
+    <insert id="insertNoticeImage">
+        INSERT INTO NOTICE_IMAGE (NOTICE_ID, S3_KEY, CREATED_AT)
+        VALUES (#{noticeId}, #{s3Key}, NOW())
+    </insert>
+
+    <select id="selectNoticeImages" resultType="com.stock.dashboard.dto.StoredImageDto">
+        SELECT IMAGE_ID, NOTICE_ID AS OWNER_ID, S3_KEY
+        FROM NOTICE_IMAGE
+        WHERE NOTICE_ID IN
+        <foreach collection="noticeIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY IMAGE_ID
+    </select>
+
+    <delete id="deleteNoticeImages">
+        DELETE FROM NOTICE_IMAGE
+        WHERE IMAGE_ID IN
+        <foreach collection="imageIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+</mapper>

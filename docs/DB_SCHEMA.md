@@ -1,6 +1,6 @@
 # DB 스키마 (개미레이더)
 
-MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V12(2026-12-06) 기준이다.
+MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V13(2026-12-06) 기준이다.
 
 ## 규칙
 
@@ -19,7 +19,7 @@ MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만
 
 | 규칙 | 대상 | 이유 |
 | --- | --- | --- |
-| `ON DELETE CASCADE` | USER_WATCHLIST, PORTFOLIO, PRICE_ALERT, REFRESH_TOKEN, USER_SOCIAL, INQUIRY, USER_TOKEN → USERS | 회원 소유 데이터. 회원 파기 때 함께 지운다 |
+| `ON DELETE CASCADE` | USER_WATCHLIST, PORTFOLIO, PRICE_ALERT, REFRESH_TOKEN, USER_SOCIAL, INQUIRY, USER_TOKEN → USERS / INQUIRY_IMAGE → INQUIRY / NOTICE_IMAGE → NOTICE | 회원 소유 데이터. 회원 파기 때 함께 지운다. 첨부 이미지 파일(S3)은 행보다 먼저 키를 읽어 앱이 지운다(AccountPurgeService) |
 | `ON DELETE SET NULL` | CHAT_MESSAGE, CERTIFICATION_USE, NOTICE(CREATED_BY) → USERS | 회원이 사라져도 남겨야 하는 기록. 채팅은 "탈퇴한 회원"으로, 본인인증 기록은 IMP_UID 재사용 차단용으로 남는다 |
 | `RESTRICT`(기본) | STOCK_PRICE, USER_WATCHLIST, PORTFOLIO, PRICE_ALERT, CHAT_MESSAGE → STOCK_ITEM | 종목은 지우지 않는다 |
 
@@ -35,6 +35,8 @@ erDiagram
     USERS ||--o{ REFRESH_TOKEN : "CASCADE"
     USERS ||--o{ USER_SOCIAL : "CASCADE"
     USERS ||--o{ INQUIRY : "CASCADE"
+    INQUIRY ||--o{ INQUIRY_IMAGE : "CASCADE"
+    NOTICE ||--o{ NOTICE_IMAGE : "CASCADE"
     USERS ||--o{ USER_TOKEN : "CASCADE"
     USERS |o--o{ CHAT_MESSAGE : "SET NULL"
     USERS |o--o{ CERTIFICATION_USE : "SET NULL"
@@ -160,11 +162,25 @@ erDiagram
     INQUIRY {
         BIGINT INQUIRY_ID PK
         BIGINT USER_ID FK
+        VARCHAR CATEGORY "ACCOUNT/MARKET/AI/PORTFOLIO/BUG/ETC"
         VARCHAR TITLE
         TEXT CONTENT
         VARCHAR STATUS "OPEN/ANSWERED"
         TEXT ANSWER
         DATETIME ANSWERED_AT
+        DATETIME CREATED_AT
+    }
+    INQUIRY_IMAGE {
+        BIGINT IMAGE_ID PK
+        BIGINT INQUIRY_ID FK
+        VARCHAR KIND "QUESTION/ANSWER"
+        VARCHAR S3_KEY UK "비공개, 서명 주소로만 보임"
+        DATETIME CREATED_AT
+    }
+    NOTICE_IMAGE {
+        BIGINT IMAGE_ID PK
+        BIGINT NOTICE_ID FK
+        VARCHAR S3_KEY UK
         DATETIME CREATED_AT
     }
 ```
@@ -194,6 +210,7 @@ erDiagram
 | V10 | 2026-12-01 | 메일 링크 토큰을 USERS 에서 USER_TOKEN(해시)으로 분리 |
 | V11 | 2026-12-01 | STOCK_PRICE 유니크 키(운영은 `sql/V20261201_stock_price_refactor.sql` 로 먼저 수동 적용, V11 은 키가 이미 있으면 남은 옛 인덱스만 정리하고 넘어간다) |
 | V12 | 2026-12-06 | USER_SOCIAL 에 소셜 회원번호(PROVIDER_USER_ID)와 유니크 키 추가. 대체 주소 행은 주소에서 채우고, 나머지는 다음 로그인 때 채운다 |
+| V13 | 2026-12-06 | 문의 카테고리(INQUIRY.CATEGORY, 기존 문의는 ETC), 문의·답변·공지 첨부 이미지(INQUIRY_IMAGE, NOTICE_IMAGE) |
 
 ### 운영 적용 순서(V7~V11)
 

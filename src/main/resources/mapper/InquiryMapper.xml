@@ -5,24 +5,25 @@
 <mapper namespace="com.stock.dashboard.dao.InquiryDao">
 
     <insert id="insertInquiry" parameterType="com.stock.dashboard.dto.InquiryDto" useGeneratedKeys="true" keyProperty="inquiryId" keyColumn="INQUIRY_ID">
-        INSERT INTO INQUIRY (USER_ID, TITLE, CONTENT, STATUS, CREATED_AT)
-        VALUES (#{userId}, #{title}, #{content}, 'OPEN', NOW())
+        INSERT INTO INQUIRY (USER_ID, CATEGORY, TITLE, CONTENT, STATUS, CREATED_AT)
+        VALUES (#{userId}, #{category}, #{title}, #{content}, 'OPEN', NOW())
     </insert>
 
     <select id="selectByUserId" resultType="com.stock.dashboard.dto.InquiryDto">
-        SELECT INQUIRY_ID, USER_ID, TITLE, CONTENT, STATUS, ANSWER, ANSWERED_AT, CREATED_AT
+        SELECT INQUIRY_ID, USER_ID, CATEGORY, TITLE, CONTENT, STATUS, ANSWER, ANSWERED_AT, CREATED_AT
         FROM INQUIRY
         WHERE USER_ID = #{param1}
         ORDER BY CREATED_AT DESC
     </select>
 
     <select id="selectAll" resultType="com.stock.dashboard.dto.InquiryDto">
-        SELECT Q.INQUIRY_ID, Q.USER_ID, U.EMAIL AS USER_EMAIL, Q.TITLE, Q.CONTENT, Q.STATUS,
+        SELECT Q.INQUIRY_ID, Q.USER_ID, U.EMAIL AS USER_EMAIL, Q.CATEGORY, Q.TITLE, Q.CONTENT, Q.STATUS,
                Q.ANSWER, Q.ANSWERED_AT, Q.CREATED_AT
         FROM INQUIRY Q
         JOIN USERS U ON U.USER_ID = Q.USER_ID
         <where>
             <if test="status != null">Q.STATUS = #{status}</if>
+            <if test="category != null">AND Q.CATEGORY = #{category}</if>
         </where>
         ORDER BY Q.CREATED_AT DESC
     </select>
