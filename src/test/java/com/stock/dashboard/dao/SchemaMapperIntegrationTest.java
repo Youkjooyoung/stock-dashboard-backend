@@ -24,6 +24,8 @@ import com.stock.dashboard.dto.NoticeDto;
 import com.stock.dashboard.dto.PortfolioDto;
 import com.stock.dashboard.dto.PriceAlertDto;
 import com.stock.dashboard.dto.RefreshTokenDto;
+import com.stock.dashboard.dto.StockPriceDto;
+import com.stock.dashboard.dto.UserSocialDto;
 import com.stock.dashboard.dto.UserDto;
 
 /** 리팩토링한 매퍼(ITEM_ID·USER_ID 조인, 관리자 camelCase 키)가 실제 MySQL 스키마에서 도는지 확인한다. */
@@ -43,6 +45,9 @@ class SchemaMapperIntegrationTest {
     @Autowired private RefreshTokenDao refreshTokenDao;
     @Autowired private InquiryDao inquiryDao;
     @Autowired private NoticeDao noticeDao;
+    @Autowired private StockDao stockDao;
+    @Autowired private UserSocialDao userSocialDao;
+    @Autowired private CertificationUseDao certificationUseDao;
     @Autowired private SqlSession sqlSession;
 
     private JdbcTemplate jdbc() {
@@ -151,6 +156,8 @@ class SchemaMapperIntegrationTest {
         msg.setSenderId(userId);
         msg.setContent("첫 글");
         chatDao.insertMessage(msg);
+        // 실시간으로 보내는 메시지에도 msgId 가 있어야 프론트가 이력과 겹친 메시지를 거른다
+        assertThat(msg.getMsgId()).isNotNull();
 
         jdbc().update("UPDATE USERS SET NICKNAME = '새닉네임' WHERE USER_ID = ?", userId);
         sqlSession.clearCache();
@@ -182,8 +189,90 @@ class SchemaMapperIntegrationTest {
         sqlSession.clearCache();
 
         assertThat(adminDao.unlockAccount(userId)).isZero();
-        assertThat(adminDao.updateUserRole(userId)).isZero();
+        assertThat(adminDao.updateUserRole(userId, "ADMIN")).isZero();
         assertThat(((Number) adminDao.selectStats().get("lockedUsers")).longValue()).isEqualTo(lockedBefore.longValue() - 1);
+    }
+
+    private StockPriceDto price(String ticker, String name, String market, String basDt) {
+        StockPriceDto p = new StockPriceDto();
+        p.setSrtnCd(ticker);
+        p.setItmsNm(name);
+        p.setMrktCtg(market);
+        p.setBasDt(basDt);
+        p.setClpr(1000);
+        return p;
+    }
+
+    @Test
+    @DisplayName("종목 이름·시장은 최신 시세로만 바뀌고, 과거 이력 수집은 옛 이름으로 되돌리지 않는다")
+    void upsertStockItem_updatesNameOnlyFromLatest() {
+        String ticker = "U" + System.nanoTime() % 100000;
+        stockDao.upsertStockItem(price(ticker, "옛이름", "KOSDAQ", "20261201"));
+        stockDao.insertStockPrice(price(ticker, "옛이름", "KOSDAQ", "20261201"));
+
+        stockDao.upsertStockItem(price(ticker, "새이름", "KOSPI", "20261202"));
+        assertThat(jdbc().queryForMap("SELECT ITEM_NM, MARKET FROM STOCK_ITEM WHERE TICKER = ?", ticker))
+                .containsEntry("ITEM_NM", "새이름").containsEntry("MARKET", "KOSPI");
+
+        stockDao.insertStockPrice(price(ticker, "새이름", "KOSPI", "20261202"));
+        stockDao.upsertStockItem(price(ticker, "옛이름", "KOSDAQ", "20250102"));
+        assertThat(jdbc().queryForObject("SELECT ITEM_NM FROM STOCK_ITEM WHERE TICKER = ?", String.class, ticker)).isEqualTo("새이름");
+    }
+
+    @Test
+    @DisplayName("일괄 수집 skipExisting: 최근 며칠만 있는 종목은 아직 수집 안 한 것으로 본다")
+    void collectedTickers_requireDataNearStart() {
+        String recentOnly = "R" + System.nanoTime() % 100000;
+        String full = "F" + System.nanoTime() % 100000;
+        stockDao.upsertStockItem(price(recentOnly, "최근만", "KOSPI", "20261201"));
+        stockDao.insertStockPrice(price(recentOnly, "최근만", "KOSPI", "20261201"));
+        stockDao.upsertStockItem(price(full, "처음부터", "KOSPI", "20160104"));
+        stockDao.insertStockPrice(price(full, "처음부터", "KOSPI", "20160104"));
+
+        assertThat(stockDao.selectCollectedTickers("20160101", "20261204")).contains(full).doesNotContain(recentOnly);
+    }
+
+    // 이메일 가입(SIGNUP 본인인증 기록) 회원을 만들고 가입일을 daysAgo 일 전으로 돌린다
+    private int signupUser(String nick, int daysAgo, boolean signupCert) {
+        int id = newUser(nick);
+        if (signupCert) certificationUseDao.insertUse("imp_" + UUID.randomUUID(), id, "SIGNUP");
+        jdbc().update("UPDATE USERS SET CREATED_AT = NOW() - INTERVAL ? DAY WHERE USER_ID = ?", daysAgo, id);
+        return id;
+    }
+
+    @Test
+    @DisplayName("7일 지난 미인증 이메일 가입 계정만 지운다: 인증·최근 가입·소셜 가입·소셜 연동 계정은 남긴다")
+    void deleteUnverifiedSignups() {
+        int squatter = signupUser("sq", 8, true);
+        int verified = signupUser("vf", 8, true);
+        jdbc().update("UPDATE USERS SET EMAIL_VERIFIED = 'Y' WHERE USER_ID = ?", verified);
+        int recent = signupUser("rc", 1, true);
+        int social = signupUser("sc", 8, false);
+        int linked = signupUser("lk", 8, true);
+        UserSocialDto link = new UserSocialDto();
+        link.setUserId(linked);
+        link.setProvider("GOOGLE");
+        link.setProviderEmail("lk-" + linked + "@test.com");
+        userSocialDao.insertSocial(link);
+
+        assertThat(userDao.deleteUnverifiedSignups(7)).isPositive();
+        assertThat(jdbc().queryForList("SELECT USER_ID FROM USERS WHERE USER_ID IN (?, ?, ?, ?, ?)", Integer.class,
+                squatter, verified, recent, social, linked)).containsExactlyInAnyOrder(verified, recent, social, linked);
+    }
+
+    @Test
+    @DisplayName("소셜 연동은 회원번호로 찾고, 회원번호는 비어 있을 때만 채운다")
+    void userSocial_providerUserId() {
+        int userId = newUser("s");
+        UserSocialDto dto = new UserSocialDto();
+        dto.setUserId(userId);
+        dto.setProvider("KAKAO");
+        dto.setProviderEmail("s-" + userId + "@test.com");
+        userSocialDao.insertSocial(dto);
+
+        assertThat(userSocialDao.fillProviderUserId(userId, "KAKAO", "u" + userId)).isEqualTo(1);
+        assertThat(userSocialDao.fillProviderUserId(userId, "KAKAO", "other")).isZero();
+        assertThat(userSocialDao.selectByProviderAndUserId("KAKAO", "u" + userId).getUserId()).isEqualTo(userId);
     }
 
     @Test

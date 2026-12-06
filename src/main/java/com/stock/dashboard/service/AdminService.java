@@ -76,18 +76,22 @@ public class AdminService {
     }
 
     /**
-     * 회원 권한을 USER ↔ ADMIN 으로 바꾼다. 자기 자신과 마지막 관리자는 바꿀 수 없다(관리자가 한 명도 없게 되는 것을 막는다).
+     * 회원 권한을 role(USER·ADMIN)로 정한다. 자기 자신과 마지막 관리자는 바꿀 수 없다(관리자가 한 명도 없게 되는 것을 막는다).
      * 권한이 바뀐 회원의 리프레시 토큰을 지워, 예전 권한이 든 토큰으로 계속 갱신하지 못하게 한다.
      */
     @Transactional
-    public void updateUserRole(String actorEmail, int userId) {
+    public void updateUserRole(String actorEmail, int userId, String role) {
+        if (!"USER".equals(role) && !"ADMIN".equals(role)) throw new BusinessException("권한은 USER 또는 ADMIN 이어야 합니다.");
         UserDto target = userDao.findById(userId);
         if (target == null) throw new BusinessException("존재하지 않는 회원입니다.");
         if (target.getEmail().equals(actorEmail))
             throw new BusinessException("자기 자신의 권한은 바꿀 수 없습니다.");
-        if ("ADMIN".equals(target.getRole()) && adminDao.countActiveAdmins() <= 1)
+        if (role.equals(target.getRole())) throw new BusinessException(HttpStatus.CONFLICT, "이미 그 권한입니다.");
+        if ("USER".equals(role) && adminDao.countActiveAdmins() <= 1)
             throw new BusinessException("마지막 관리자의 권한은 해제할 수 없습니다.");
-        if (adminDao.updateUserRole(userId) == 0) throw new BusinessException(HttpStatus.NOT_FOUND, "존재하지 않는 회원입니다.");
+        // 0행: 그사이 다른 관리자가 같은 권한으로 바꿨거나 탈퇴한 회원이다.
+        if (adminDao.updateUserRole(userId, role) == 0)
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 관리자가 먼저 바꿨거나 탈퇴한 회원입니다. 목록을 새로 고쳐 주세요.");
         refreshTokenDao.deleteByUserId(userId);
         log.info("[관리자] 권한 변경: actor={}, targetUserId={}, before={}", actorEmail, userId, target.getRole());
     }

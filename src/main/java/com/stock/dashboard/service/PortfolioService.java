@@ -52,6 +52,9 @@ public class PortfolioService {
             throw new BusinessException("수집 중인 종목만 담을 수 있습니다. 종목 검색에서 골라 주세요.");
         if (!(dto.getQuantity() > 0) || dto.getQuantity() > MAX_QUANTITY)
             throw new BusinessException("보유수량이 올바르지 않습니다.");
+        // QUANTITY 는 DECIMAL(10,2). 0.001 은 0.00 으로 반올림돼 CHECK(>0) 위반 500 이 났다.
+        if (java.math.BigDecimal.valueOf(dto.getQuantity()).stripTrailingZeros().scale() > 2)
+            throw new BusinessException("보유수량은 소수 둘째 자리까지 입력할 수 있습니다.");
         if (dto.getBuyPrice() <= 0 || dto.getBuyPrice() > Integer.MAX_VALUE)
             throw new BusinessException("매수가가 올바르지 않습니다.");
         if (!isPastOrToday(dto.getBuyDate()))

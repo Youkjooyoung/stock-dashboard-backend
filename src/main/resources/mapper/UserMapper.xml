@@ -180,6 +180,16 @@
         DELETE FROM USERS WHERE USER_ID = #{userId} AND DELETED_AT IS NOT NULL
     </delete>
 
+    <!-- 가입하고 days 일이 지나도 이메일 인증을 안 한 이메일 가입 계정(SIGNUP 본인인증 기록으로 판별). 남의 이메일을 선점해 두지 못하게 지운다.
+         미인증 계정은 로그인할 수 없어 소유 데이터가 없다. 소셜 연동이 있는 계정은 지우지 않는다. -->
+    <delete id="deleteUnverifiedSignups">
+        DELETE FROM USERS
+        WHERE EMAIL_VERIFIED = 'N' AND DELETED_AT IS NULL AND ROLE = 'USER'
+          AND CREATED_AT &lt; NOW() - INTERVAL #{days} DAY
+          AND EXISTS (SELECT 1 FROM CERTIFICATION_USE C WHERE C.USER_ID = USERS.USER_ID AND C.PURPOSE = 'SIGNUP')
+          AND NOT EXISTS (SELECT 1 FROM USER_SOCIAL S WHERE S.USER_ID = USERS.USER_ID)
+    </delete>
+
     <!-- AI 분석에 반영하는 투자 성향 -->
     <select id="findInvestStyle" resultType="string">
         SELECT INVEST_STYLE FROM USERS WHERE EMAIL = #{param1} AND DELETED_AT IS NULL

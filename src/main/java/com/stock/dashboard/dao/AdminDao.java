@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import com.stock.dashboard.dto.AdminUserDto;
 
@@ -16,7 +17,7 @@ public interface AdminDao {
     Map<String, Object> selectStats();
     List<Map<String, Object>> selectTopWatchlist();
     int unlockAccount(int userId);
-    int updateUserRole(int userId);
+    int updateUserRole(@Param("userId") int userId, @Param("role") String role);
 
     int countActiveAdmins();
 }

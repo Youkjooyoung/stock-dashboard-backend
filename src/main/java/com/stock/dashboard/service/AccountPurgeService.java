@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
  *   - ON DELETE CASCADE: 관심종목·포트폴리오·가격알림·리프레시토큰·소셜연동·문의·메일 링크 토큰
  *   - ON DELETE SET NULL: 채팅(내용은 남고 "탈퇴한 회원"으로 보임)·본인인증 사용 기록(IMP_UID 재사용 차단)·공지 작성자
  * 파기하면 같은 이메일로 다시 가입할 수 있다.
+ * 가입하고 7일이 지나도 이메일 인증을 안 한 계정도 지운다(남의 이메일 선점 방지).
  */
 @Slf4j
 @Service
@@ -27,6 +28,15 @@ public class AccountPurgeService {
 
     private final S3Service s3Service;
     private final UserDao   userDao;
+
+    static final int UNVERIFIED_DAYS = 7;
+
+    /** 이메일 인증을 끝내지 않은 오래된 가입 계정을 지운다. */
+    public int purgeUnverified() {
+        int deleted = userDao.deleteUnverifiedSignups(UNVERIFIED_DAYS);
+        if (deleted > 0) log.info("[파기] 미인증 가입 계정 {}건 삭제", deleted);
+        return deleted;
+    }
 
     public List<UserDto> findExpired() {
         return userDao.selectPurgeTargets(IdentityService.RECOVERY_DAYS);

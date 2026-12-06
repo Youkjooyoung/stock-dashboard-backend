@@ -84,8 +84,8 @@ class AbuseAndValidationTest {
         @DisplayName("자기 자신의 권한은 바꿀 수 없다")
         void rejectsSelf() {
             when(userDao.findById(1)).thenReturn(user(1, "admin@test.com", "ADMIN"));
-            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 1)).hasMessageContaining("자기 자신");
-            verify(adminDao, never()).updateUserRole(anyInt());
+            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 1, "USER")).hasMessageContaining("자기 자신");
+            verify(adminDao, never()).updateUserRole(anyInt(), any());
         }
 
         @Test
@@ -93,8 +93,8 @@ class AbuseAndValidationTest {
         void rejectsLastAdmin() {
             when(userDao.findById(2)).thenReturn(user(2, "other@test.com", "ADMIN"));
             when(adminDao.countActiveAdmins()).thenReturn(1);
-            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 2)).hasMessageContaining("마지막 관리자");
-            verify(adminDao, never()).updateUserRole(anyInt());
+            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 2, "USER")).hasMessageContaining("마지막 관리자");
+            verify(adminDao, never()).updateUserRole(anyInt(), any());
         }
 
         @Test
@@ -110,10 +110,24 @@ class AbuseAndValidationTest {
         @DisplayName("권한을 바꾸면 그 회원의 리프레시 토큰을 지운다")
         void revokesTokens() {
             when(userDao.findById(3)).thenReturn(user(3, "u@test.com", "USER"));
-            when(adminDao.updateUserRole(3)).thenReturn(1);
-            adminService.updateUserRole("admin@test.com", 3);
-            verify(adminDao).updateUserRole(3);
+            when(adminDao.updateUserRole(3, "ADMIN")).thenReturn(1);
+            adminService.updateUserRole("admin@test.com", 3, "ADMIN");
+            verify(adminDao).updateUserRole(3, "ADMIN");
             verify(refreshTokenDao).deleteByUserId(3);
+        }
+
+        @Test
+        @DisplayName("바꿀 권한을 받아 그 값으로 정한다: 이미 그 권한이면(두 번 클릭) 409, 허용 값이 아니면 400")
+        void setsExplicitRole_notToggle() {
+            when(userDao.findById(3)).thenReturn(user(3, "u@test.com", "ADMIN"));
+            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 3, "ADMIN"))
+                    .isInstanceOfSatisfying(com.stock.dashboard.exception.BusinessException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.CONFLICT));
+            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 3, "ROOT"))
+                    .isInstanceOfSatisfying(com.stock.dashboard.exception.BusinessException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
+            assertThatThrownBy(() -> adminService.updateUserRole("admin@test.com", 3, null)).hasMessageContaining("USER 또는 ADMIN");
+            verify(adminDao, never()).updateUserRole(anyInt(), any());
         }
     }
 
@@ -287,6 +301,9 @@ class AbuseAndValidationTest {
             stubSamsung();
             String tomorrow = LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(-1, 1000, "20240101"))).hasMessageContaining("보유수량");
+            // DECIMAL(10,2) 라 0.001 은 0.00 이 되어 CHECK 위반 500 이 났다
+            assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(0.001, 1000, "20240101"))).hasMessageContaining("소수 둘째 자리");
+            assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1.005, 1000, "20240101"))).hasMessageContaining("소수 둘째 자리");
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 3_000_000_000L, "20240101"))).hasMessageContaining("매수가");
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, tomorrow))).hasMessageContaining("매수일");
             assertThatThrownBy(() -> service.addPortfolio("me@test.com", item(1, 1000, "20241399"))).hasMessageContaining("매수일");

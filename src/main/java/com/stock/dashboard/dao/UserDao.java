@@ -64,6 +64,7 @@ public interface UserDao {
 
 	/** 소유 데이터는 FK CASCADE, 채팅·인증 이력은 SET NULL 로 함께 정리된다. */
 	int hardDeleteUser(int userId);
+	int deleteUnverifiedSignups(@Param("days") int days);
 
 	String findInvestStyle(String email);
 

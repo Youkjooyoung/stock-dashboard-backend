@@ -23,7 +23,8 @@ class StockSchedulerTest {
     @Test
     void backfill_fiveBusinessDaysBeforeToday() throws Exception {
         StockService stockService = mock(StockService.class);
-        StockScheduler scheduler = new StockScheduler(mock(PriceAlertService.class), stockService, mock(SimpMessagingTemplate.class));
+        SimpMessagingTemplate messaging = mock(SimpMessagingTemplate.class);
+        StockScheduler scheduler = new StockScheduler(mock(PriceAlertService.class), stockService, messaging);
 
         scheduler.collectMissingOnStartup();
 
@@ -31,5 +32,7 @@ class StockSchedulerTest {
         verify(stockService, times(5)).saveStockPrices(days.capture());
         String today = LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE);
         assertThat(days.getAllValues()).doesNotContain(today).doesNotHaveDuplicates();
+        // 갱신 알림은 백필이 끝난 뒤 한 번만(날짜마다 보내면 접속자 전원이 5번씩 다시 읽었다)
+        verify(messaging, times(1)).convertAndSend(org.mockito.ArgumentMatchers.eq("/topic/prices"), org.mockito.ArgumentMatchers.any(Object.class));
     }
 }

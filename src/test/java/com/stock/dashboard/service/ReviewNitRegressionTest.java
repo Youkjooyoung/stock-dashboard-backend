@@ -66,8 +66,9 @@ class ReviewNitRegressionTest {
 
         assertThatThrownBy(() -> service.unlockAccount(5))
                 .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
-        assertThatThrownBy(() -> service.updateUserRole("admin@test.com", 5))
-                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+        // 권한 변경은 0행이면 "그사이 바뀌었거나 탈퇴"라 409 다.
+        assertThatThrownBy(() -> service.updateUserRole("admin@test.com", 5, "ADMIN"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
     }
 
     @Test

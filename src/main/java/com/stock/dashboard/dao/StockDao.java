@@ -11,7 +11,7 @@ import com.stock.dashboard.dto.StockPriceDto;
 @Mapper
 public interface StockDao {
 
-	int insertStockItemIfNotExists(StockPriceDto dto);
+	int upsertStockItem(StockPriceDto dto);
 
 	int insertStockPrice(StockPriceDto dto);
 

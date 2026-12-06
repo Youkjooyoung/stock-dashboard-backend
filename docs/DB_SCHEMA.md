@@ -1,6 +1,6 @@
 # DB 스키마 (개미레이더)
 
-MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V11(2026-12-01 리팩토링) 기준이다.
+MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V12(2026-12-06) 기준이다.
 
 ## 규칙
 
@@ -87,6 +87,7 @@ erDiagram
         BIGINT SOCIAL_ID PK
         BIGINT USER_ID FK
         VARCHAR PROVIDER "KAKAO/GOOGLE"
+        VARCHAR PROVIDER_USER_ID "소셜 회원번호(V12)"
         VARCHAR PROVIDER_EMAIL
         DATETIME CREATED_AT
     }
@@ -192,6 +193,7 @@ erDiagram
 | V9 | 2026-12-01 | FK 삭제 규칙 통일, NOT NULL·CHECK, 중복 인덱스 제거, 키 이름 통일 |
 | V10 | 2026-12-01 | 메일 링크 토큰을 USERS 에서 USER_TOKEN(해시)으로 분리 |
 | V11 | 2026-12-01 | STOCK_PRICE 유니크 키(운영은 `sql/V20261201_stock_price_refactor.sql` 로 먼저 수동 적용, V11 은 키가 이미 있으면 남은 옛 인덱스만 정리하고 넘어간다) |
+| V12 | 2026-12-06 | USER_SOCIAL 에 소셜 회원번호(PROVIDER_USER_ID)와 유니크 키 추가. 대체 주소 행은 주소에서 채우고, 나머지는 다음 로그인 때 채운다 |
 
 ### 운영 적용 순서(V7~V11)
 

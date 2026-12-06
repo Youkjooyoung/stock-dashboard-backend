@@ -66,6 +66,8 @@ class MigrationDataIntegrationTest {
         jdbc.update("INSERT INTO CERTIFICATION_USE (IMP_UID, USER_EMAIL, PURPOSE) VALUES ('imp_2', NULL, 'VERIFY')");
         jdbc.update("INSERT INTO NOTICE (TITLE, CONTENT, CREATED_BY) VALUES ('점검', '내용', 'admin')");
         jdbc.update("INSERT INTO USER_SOCIAL (user_id, provider, provider_email) VALUES (?, 'KAKAO', 'k@kakao.com')", userId);
+        jdbc.update("INSERT INTO USER_SOCIAL (user_id, provider, provider_email) VALUES (?, 'GOOGLE', 'google_555@google.com')", userId);
+        jdbc.update("INSERT INTO USER_SOCIAL (user_id, provider, provider_email) VALUES (?, 'KAKAO', 'kakao_98765@kakao.com')", adminId);
         jdbc.update("INSERT INTO USER_WATCHLIST (USER_ID, ITEM_ID) VALUES (?, ?)", userId, itemId);
         // 시세 중복 2건 + 거래일 없는 행 1건: 수동 스크립트가 1건만 남겨야 한다
         jdbc.update("INSERT INTO STOCK_PRICE (ITEM_ID, CLOSE_PRICE, TRADE_DATE) VALUES (?, 100, '2026-01-02'), (?, 101, '2026-01-02'), (?, 102, NULL)",
@@ -106,6 +108,10 @@ class MigrationDataIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT TOKEN_HASH FROM USER_TOKEN WHERE USER_ID = ? AND TOKEN_TYPE = 'PASSWORD_RESET'", String.class, userId))
                 .isEqualTo(TokenHasher.sha256Hex("reset-raw"));
         assertThat(columnCount(jdbc, "USERS", "EMAIL_VERIFY_TOKEN")).isZero();
+        // V12: 대체 주소로 연동된 행은 주소에서 소셜 회원번호를 채우고, 실제 주소 행은 다음 로그인 때 채우도록 비워 둔다
+        assertThat(jdbc.queryForObject("SELECT PROVIDER_USER_ID FROM USER_SOCIAL WHERE PROVIDER = 'KAKAO' AND USER_ID = ?", String.class, adminId)).isEqualTo("98765");
+        assertThat(jdbc.queryForObject("SELECT PROVIDER_USER_ID FROM USER_SOCIAL WHERE PROVIDER = 'GOOGLE' AND USER_ID = ?", String.class, userId)).isEqualTo("555");
+        assertThat(jdbc.queryForObject("SELECT PROVIDER_USER_ID FROM USER_SOCIAL WHERE PROVIDER = 'KAKAO' AND USER_ID = ?", String.class, userId)).isNull();
         assertThat(jdbc.queryForObject("SELECT PROFILE_IMAGE_URL FROM USERS WHERE USER_ID = ?", String.class, userId)).isEqualTo("https://img");
         // 제약: CHECK 가 잘못된 값을 막는다
         assertThatThrownBy(() -> jdbc.update("UPDATE USERS SET ROLE = 'ROOT' WHERE USER_ID = ?", userId))

@@ -27,7 +27,8 @@ public class AiAnalysisService {
     // 답변 생성은 수십 초 걸릴 수 있다. 프론트의 요청 제한 시간(60초)과 맞춘다.
     // SDK 재시도는 끈다(maxRetries 0): timeout 은 시도마다 걸려, 재시도하면 한 요청에 최대 3번 과금되고 프론트는 이미 끊은 뒤였다.
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
-    private static final long MAX_TOKENS = 16000L;
+    // 출력 상한은 60초 안에 끝날 길이로 둔다. 16000 이면 긴 답변이 생성 도중 시간 초과로 끊겨, 과금되고 한도도 줄었는데 결과는 502 였다.
+    private static final long MAX_TOKENS = 4000L;
     // 안전 분류기가 거절하면 서버가 다른 모델로 한 번 더 답하게 한다(fallbacks: default).
     private static final String FALLBACK_BETA = "server-side-fallback-2026-07-01";
     private static final String SYSTEM_PROMPT = """
@@ -100,6 +101,9 @@ public class AiAnalysisService {
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "AI 분석 결과를 받지 못했습니다. 잠시 후 다시 시도해주세요.");
         }
 
+        if (response.stopReason().filter(BetaStopReason.MAX_TOKENS::equals).isPresent()) {
+            analysis += "\n\n(답변이 길어 일부만 표시했습니다. 질문 범위를 좁혀 다시 요청해 주세요.)";
+        }
         log.info("AI analysis completed - model={} responseLength={}", response.model(), analysis.length());
         return analysis;
     }
