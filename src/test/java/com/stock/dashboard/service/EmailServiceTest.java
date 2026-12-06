@@ -128,4 +128,14 @@ class EmailServiceTest {
         assertThatThrownBy(() -> service.sendVerificationEmail("me@test.com", "t"))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    @DisplayName("글자 버전: 줄·칸을 살려 태그를 걷고, '<'·공백이 아주 많아도 금방 끝난다(정규식 없음)")
+    void toText() {
+        assertThat(EmailService.toText("<p>안녕 &lt;b&gt;</p><table><tr><td>기간</td><td><b>1 ~ 2</b></td></tr></table>"))
+                .isEqualTo("안녕 <b>\n기간 1 ~ 2");
+        String hostile = "<".repeat(200_000) + " ".repeat(200_000) + "\n";
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2),
+                () -> EmailService.toText(hostile));
+    }
 }

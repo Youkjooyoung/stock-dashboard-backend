@@ -5,6 +5,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -171,10 +172,31 @@ public class EmailService {
         )));
     }
 
-    // 우리가 만든 본문 HTML 을 글자로 바꾼다. 값은 이미 이스케이프돼 있어 태그로 오인되지 않는다.
+    /**
+     * 우리가 만든 본문 HTML 을 글자로 바꾼다. 값은 이미 이스케이프돼 있어 태그로 오인되지 않는다.
+     * 정규식 대신 한 번만 훑는다(입력 길이에 비례, 반복 문자로 느려지지 않는다).
+     */
     static String toText(String html) {
-        String t = html.replaceAll("(?i)<br\\s*/?>|</(p|div|tr)>", "\n").replaceAll("(?i)</td>", " ").replaceAll("<[^>]+>", "");
-        return HtmlUtils.htmlUnescape(t).replaceAll("[ \\t]+", " ").replaceAll(" *\n *", "\n").replaceAll("\n{2,}", "\n").strip();
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < html.length(); i++) {
+            char c = html.charAt(i);
+            if (c != '<') {
+                out.append(c);
+                continue;
+            }
+            int end = html.indexOf('>', i);
+            if (end < 0) {          // 뒤에 '>' 가 없으면 남은 글자를 그대로 둔다(다시 찾지 않는다)
+                out.append(html, i, html.length());
+                break;
+            }
+            String tag = html.substring(i + 1, end).toLowerCase();
+            if (tag.equals("br") || tag.equals("/p") || tag.equals("/div") || tag.equals("/tr")) out.append('\n');
+            else if (tag.equals("/td")) out.append(' ');
+            i = end;
+        }
+        return HtmlUtils.htmlUnescape(out.toString()).lines()
+                .map(String::strip).filter(line -> !line.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
 
     // 발송 실패(4xx/5xx)를 성공으로 처리하지 않도록 상태 코드를 확인한다.
