@@ -36,7 +36,7 @@ GOOGLE_REDIRECT_URI=https://jyyouk.store/oauth/google
 PORTONE_API_KEY=change-me
 PORTONE_API_SECRET=change-me
 RESEND_API_KEY=change-me
-RESEND_FROM_EMAIL=개미레이더 <no-reply@jyyouk.shop>
+RESEND_FROM_EMAIL=개미레이더 <no-reply@jyyouk.store>
 APP_BASE_URL=http://localhost:5173
 # 개발 서버에서만: 로컬 프론트 origin 을 CORS·웹소켓에 더한다(쉼표 구분). 운영 서버에는 넣지 않는다.
 APP_CORS_DEV_ORIGINS=http://localhost:5173,http://localhost:5174

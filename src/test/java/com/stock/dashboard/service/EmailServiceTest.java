@@ -39,7 +39,7 @@ class EmailServiceTest {
     @SuppressWarnings("unchecked")
     void setUp() throws Exception {
         ReflectionTestUtils.setField(service, "apiKey", "test");
-        ReflectionTestUtils.setField(service, "fromEmail", "개미레이더 <no-reply@jyyouk.shop>");
+        ReflectionTestUtils.setField(service, "fromEmail", "개미레이더 <no-reply@jyyouk.store>");
         ReflectionTestUtils.setField(service, "baseUrl", BASE);
         when(response.statusCode()).thenReturn(200);
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(response);
@@ -61,7 +61,7 @@ class EmailServiceTest {
     }
 
     private static void assertCommonFields(JsonNode json, String link) {
-        assertThat(json.path("from").asText()).isEqualTo("개미레이더 <no-reply@jyyouk.shop>");
+        assertThat(json.path("from").asText()).isEqualTo("개미레이더 <no-reply@jyyouk.store>");
         assertThat(json.path("to").get(0).asText()).isEqualTo("me@test.com");
         assertThat(json.path("subject").asText()).startsWith("[개미레이더] ");
         String html = json.path("html").asText();
