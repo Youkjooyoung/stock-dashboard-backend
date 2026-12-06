@@ -56,7 +56,6 @@ class AuthServiceTransactionTest {
     @DisplayName("[보안 회귀] 유예가 지난 예전 토큰이 다시 오면 로그인 해제를 커밋한 뒤 거부한다")
     void staleRefreshReuse_commitsRevocation() {
         when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(jwtUtil.validateRefreshToken("stolen-r")).thenReturn(true);
         when(jwtUtil.getEmailFromRefresh("stolen-r")).thenReturn("me@test.com");
         UserDto user = new UserDto();
         user.setUserId(1);

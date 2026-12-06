@@ -111,12 +111,46 @@ class ReviewNitRegressionTest {
         S3Service s3 = mock(S3Service.class);
         when(userDao.findProfileImageUrl(1L)).thenReturn("https://old");
         when(s3.upload(any(), anyString(), anyString(), anyString())).thenReturn("https://new");
+        when(userDao.updateProfileImageUrl(1L, "https://new", "https://old")).thenReturn(1);
         doThrow(new RuntimeException("s3 down")).when(s3).delete("https://old");
         UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3);
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
 
         assertThat(service.updateProfileImage(1L, new MockMultipartFile("file", "a.png", "image/png", png))).isEqualTo("https://new");
-        verify(userDao).updateProfileImageUrl(1L, "https://new");
+        verify(userDao).updateProfileImageUrl(1L, "https://new", "https://old");
+    }
+
+    @Test
+    @DisplayName("프로필 사진: 그사이 다른 요청이 사진을 바꿨으면 방금 올린 파일을 지우고 409")
+    void profileImage_concurrentChangeDeletesUpload() throws Exception {
+        UserDao userDao = mock(UserDao.class);
+        S3Service s3 = mock(S3Service.class);
+        when(userDao.findProfileImageUrl(1L)).thenReturn("https://old");
+        when(s3.upload(any(), anyString(), anyString(), anyString())).thenReturn("https://new");
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), s3);
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0};
+
+        assertThatThrownBy(() -> service.updateProfileImage(1L, new MockMultipartFile("file", "a.png", "image/png", png)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("다시 시도");
+        verify(s3).delete("https://new");
+        verify(s3, never()).delete("https://old");
+    }
+
+    @Test
+    @DisplayName("닉네임: 내 닉네임의 대소문자만 바꾸면 중복으로 보지 않는다")
+    void nickname_caseOnlyChangeIsNotDuplicate() {
+        UserDao userDao = mock(UserDao.class);
+        UserDto me = new UserDto();
+        me.setUserId(1);
+        me.setNickname("ant");
+        when(userDao.findByEmail("me@test.com")).thenReturn(me);
+        when(userDao.checkNicknameExists("ANT")).thenReturn(1);
+        UserService service = new UserService(mock(InputValidator.class), mock(StockDao.class), userDao, mock(UserSocialDao.class), mock(S3Service.class));
+
+        service.updateNickname("me@test.com", "ANT");
+
+        verify(userDao).updateNickname(me);
+        assertThat(me.getNickname()).isEqualTo("ANT");
     }
 
     @Test

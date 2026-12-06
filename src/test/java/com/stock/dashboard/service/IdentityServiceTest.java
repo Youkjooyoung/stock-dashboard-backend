@@ -90,7 +90,7 @@ class IdentityServiceTest {
         @Test
         @DisplayName("만료된 verifyToken 이면 재인증 예외")
         void deleteAccount_expiredVerifyToken() {
-            when(jwtUtil.validateVerifyToken("expired")).thenReturn(false);
+            when(jwtUtil.getEmailFromVerifyToken("expired")).thenReturn(null);
             assertThatThrownBy(() -> identityService.deleteAccount("me@test.com", "expired", "탈퇴"))
                     .hasMessageContaining("본인인증이 만료");
         }
@@ -98,7 +98,6 @@ class IdentityServiceTest {
         @Test
         @DisplayName("verifyToken의 이메일과 요청 이메일이 불일치하면 예외")
         void deleteAccount_emailMismatch() {
-            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
             when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("other@test.com");
             UserDto user = activeUser("me@test.com", "P@ssw0rd!");
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
@@ -110,7 +109,6 @@ class IdentityServiceTest {
         @Test
         @DisplayName("정상 탈퇴 시 refreshToken 삭제 + softDelete 호출")
         void deleteAccount_success() {
-            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
             when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("me@test.com");
             UserDto user = activeUser("me@test.com", "P@ssw0rd!");
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
@@ -124,7 +122,6 @@ class IdentityServiceTest {
         @Test
         @DisplayName("deleteReason이 null이면 빈 문자열로 저장")
         void deleteAccount_nullReasonBecomesEmpty() {
-            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
             when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("me@test.com");
             UserDto user = activeUser("me@test.com", "P@ssw0rd!");
             when(userDao.findByEmail("me@test.com")).thenReturn(user);
@@ -137,7 +134,6 @@ class IdentityServiceTest {
         @Test
         @DisplayName("[보안] 관리자 계정은 탈퇴할 수 없다(403)")
         void deleteAccount_rejectsAdmin() {
-            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
             when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("admin@test.com");
             UserDto admin = activeUser("admin@test.com", "P@ssw0rd!");
             admin.setRole("ADMIN");
@@ -159,7 +155,6 @@ class IdentityServiceTest {
         @Test
         @DisplayName("정상 변경 시 updatePassword 호출, forcePwChange=Y 였다면 N 으로 전환")
         void changePassword_success_clearsForcePwChange() {
-            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
             when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("me@test.com");
             UserDto user = activeUser("me@test.com", "Old@1234");
             user.setForcePwChange("Y");
@@ -175,7 +170,6 @@ class IdentityServiceTest {
         @Test
         @DisplayName("일반 비밀번호 변경(forcePwChange=N) 은 updateForcePwChange를 호출하지 않는다")
         void changePassword_success_normalPath() {
-            when(jwtUtil.validateVerifyToken("vt")).thenReturn(true);
             when(jwtUtil.getEmailFromVerifyToken("vt")).thenReturn("me@test.com");
             UserDto user = activeUser("me@test.com", "Old@1234");
             when(userDao.findByEmail("me@test.com")).thenReturn(user);

@@ -32,7 +32,7 @@
     <select id="selectStats" resultType="java.util.HashMap">
         SELECT
             COUNT(*) AS totalUsers,
-            SUM(CASE WHEN DATE(CREATED_AT) = CURDATE() THEN 1 ELSE 0 END) AS todaySignups,
+            SUM(CASE WHEN CREATED_AT >= #{todayStart} THEN 1 ELSE 0 END) AS todaySignups,
             SUM(CASE WHEN EMAIL_VERIFIED = 'Y' THEN 1 ELSE 0 END) AS verifiedUsers,
             SUM(CASE WHEN ACCOUNT_LOCKED = 'Y' AND (LOCKED_UNTIL IS NULL OR LOCKED_UNTIL > NOW()) THEN 1 ELSE 0 END) AS lockedUsers
         FROM USERS
@@ -44,6 +44,7 @@
         SELECT I.TICKER AS ticker, I.ITEM_NM AS name, COUNT(*) AS cnt
         FROM USER_WATCHLIST W
         JOIN STOCK_ITEM I ON W.ITEM_ID = I.ITEM_ID
+        JOIN USERS U ON U.USER_ID = W.USER_ID AND U.DELETED_AT IS NULL
         GROUP BY W.ITEM_ID, I.TICKER, I.ITEM_NM
         ORDER BY cnt DESC
         LIMIT 5
@@ -54,9 +55,10 @@
                I.TICKER AS ticker, I.ITEM_NM AS stockName, A.TARGET_PRICE AS targetPrice,
                A.ALERT_TYPE AS alertType, A.IS_TRIGGERED AS isTriggered, A.CREATED_AT AS createdAt
         FROM PRICE_ALERT A
-        JOIN USERS U ON A.USER_ID = U.USER_ID
+        JOIN USERS U ON A.USER_ID = U.USER_ID AND U.DELETED_AT IS NULL
         JOIN STOCK_ITEM I ON I.ITEM_ID = A.ITEM_ID
         ORDER BY A.CREATED_AT DESC
+        LIMIT 500
     </select>
 
     <!-- 파기된 회원의 메시지는 USER_ID 가 비어 이메일도 비어 있다. -->

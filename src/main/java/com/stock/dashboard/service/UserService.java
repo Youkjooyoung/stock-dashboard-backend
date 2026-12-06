@@ -94,7 +94,8 @@ public class UserService {
     public void updateNickname(String email, String nickname) {
         validator.validateNickname(nickname);
         UserDto user = getUser(email);
-        if (!nickname.equals(user.getNickname()) && checkNicknameExists(nickname))
+        // DB 비교는 대소문자를 가리지 않는다. 내 닉네임의 대소문자만 바꾸는 것은 중복이 아니다.
+        if (!nickname.equalsIgnoreCase(user.getNickname()) && checkNicknameExists(nickname))
             throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
         user.setNickname(nickname);
         userDao.updateNickname(user);
@@ -132,7 +133,10 @@ public class UserService {
         String currentImageUrl = userDao.findProfileImageUrl(userId);
         // 새 이미지를 먼저 올리고 DB 를 바꾼 뒤 예전 이미지를 지운다(올리기가 실패해도 예전 이미지가 남도록).
         String newImageUrl = s3Service.upload(file, "profiles", type.ext(), type.contentType());
-        userDao.updateProfileImageUrl(userId, newImageUrl);
+        if (userDao.updateProfileImageUrl(userId, newImageUrl, currentImageUrl) == 0) {
+            s3Service.delete(newImageUrl);
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 요청이 먼저 사진을 바꿨습니다. 다시 시도해주세요.");
+        }
         // 새 사진은 이미 저장됐다. 예전 사진 삭제가 실패해도 500 으로 돌려주지 않는다(재시도하면 고아 파일만 늘었다).
         try {
             s3Service.delete(currentImageUrl);

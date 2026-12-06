@@ -25,8 +25,10 @@ public class OAuthLinkStateStore {
     private final SecureRandom random = new SecureRandom();
     private final Map<String, LinkRequest> requests = new ConcurrentHashMap<>();
 
+    /** 같은 사용자의 예전 연동 요청은 지운다(마지막 요청만 유효). 사용자당 state 가 쌓이지 않는다. */
     public String issue(String email, String provider) {
-        removeExpired();
+        Instant now = Instant.now();
+        requests.values().removeIf(r -> r.expiresAt().isBefore(now) || r.email().equals(email));
         byte[] bytes = new byte[24];
         random.nextBytes(bytes);
         String state = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
@@ -40,10 +42,5 @@ public class OAuthLinkStateStore {
         LinkRequest request = requests.remove(state);
         if (request == null || request.expiresAt().isBefore(Instant.now())) return null;
         return request;
-    }
-
-    private void removeExpired() {
-        Instant now = Instant.now();
-        requests.values().removeIf(r -> r.expiresAt().isBefore(now));
     }
 }

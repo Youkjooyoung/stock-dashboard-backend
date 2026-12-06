@@ -49,3 +49,7 @@ src/main/resources/application-local.properties
 *.keystore
 *.log
 app*.log
+
+### Secrets ###
+.env
+*.key

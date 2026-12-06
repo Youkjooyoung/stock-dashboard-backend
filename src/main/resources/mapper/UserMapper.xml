@@ -110,8 +110,10 @@
 	 SELECT PROFILE_IMAGE_URL FROM USERS WHERE USER_ID = #{userId}
     </select>
 
+    <!-- 읽은 뒤 그사이 다른 요청이 사진을 바꿨으면 0행(동시에 올리면 한쪽 파일이 어디에도 연결되지 않고 남았다). -->
     <update id="updateProfileImageUrl">
-         UPDATE USERS SET PROFILE_IMAGE_URL = #{imageUrl} WHERE USER_ID = #{userId}
+         UPDATE USERS SET PROFILE_IMAGE_URL = #{imageUrl}
+         WHERE USER_ID = #{userId} AND PROFILE_IMAGE_URL &lt;=&gt; #{expected}
     </update>
 
     <select id="findByEmailIncludeDeleted" parameterType="String" resultType="com.stock.dashboard.dto.UserDto">
@@ -189,6 +191,11 @@
           AND EXISTS (SELECT 1 FROM CERTIFICATION_USE C WHERE C.USER_ID = USERS.USER_ID AND C.PURPOSE = 'SIGNUP')
           AND NOT EXISTS (SELECT 1 FROM USER_SOCIAL S WHERE S.USER_ID = USERS.USER_ID)
     </delete>
+
+    <!-- 회원별 개수 상한 검사를 한 줄로 세운다(트랜잭션이 끝날 때까지 이 회원 행을 잠근다). -->
+    <select id="lockUser" resultType="int">
+        SELECT USER_ID FROM USERS WHERE USER_ID = #{userId} FOR UPDATE
+    </select>
 
     <!-- AI 분석에 반영하는 투자 성향 -->
     <select id="findInvestStyle" resultType="string">

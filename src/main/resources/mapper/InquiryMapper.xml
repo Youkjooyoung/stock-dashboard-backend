@@ -20,12 +20,13 @@
         SELECT Q.INQUIRY_ID, Q.USER_ID, U.EMAIL AS USER_EMAIL, Q.CATEGORY, Q.TITLE, Q.CONTENT, Q.STATUS,
                Q.ANSWER, Q.ANSWERED_AT, Q.CREATED_AT
         FROM INQUIRY Q
-        JOIN USERS U ON U.USER_ID = Q.USER_ID
+        JOIN USERS U ON U.USER_ID = Q.USER_ID AND U.DELETED_AT IS NULL
         <where>
             <if test="status != null">Q.STATUS = #{status}</if>
             <if test="category != null">AND Q.CATEGORY = #{category}</if>
         </where>
         ORDER BY Q.CREATED_AT DESC
+        LIMIT 500
     </select>
 
     <update id="answer">

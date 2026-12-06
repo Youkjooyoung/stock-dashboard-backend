@@ -15,6 +15,7 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.util.UUID;
 
@@ -57,8 +58,10 @@ public class S3Service {
     /** 첨부 이미지를 올리고 S3 키를 돌려준다. 주소는 공개하지 않고 presignedUrl 로만 보여 준다. */
     public String uploadPrivate(MultipartFile file, String folder, String ext, String contentType) throws IOException {
         String key = folder + "/" + UUID.randomUUID() + ext;
-        s3Client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
-                RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
+        try (InputStream in = file.getInputStream()) {
+            s3Client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(contentType).build(),
+                    RequestBody.fromInputStream(in, file.getSize()));
+        }
         return key;
     }
 
@@ -81,14 +84,16 @@ public class S3Service {
     public String upload(MultipartFile file, String folder, String ext, String contentType) throws IOException {
         String key = folder + "/" + UUID.randomUUID() + ext;
 
-        s3Client.putObject(
-                PutObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(key)
-                        .contentType(contentType)
-                        .build(),
-                RequestBody.fromInputStream(file.getInputStream(), file.getSize())
-        );
+        try (InputStream in = file.getInputStream()) {
+            s3Client.putObject(
+                    PutObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(key)
+                            .contentType(contentType)
+                            .build(),
+                    RequestBody.fromInputStream(in, file.getSize())
+            );
+        }
 
         return "https://" + bucket + ".s3." + region + ".amazonaws.com/" + key;
     }

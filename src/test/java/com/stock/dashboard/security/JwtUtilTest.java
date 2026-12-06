@@ -39,16 +39,16 @@ class JwtUtilTest {
     void refreshToken_roundtrip() {
         String token = jwtUtil.generateRefreshToken("user@test.com");
 
-        assertThat(jwtUtil.validateRefreshToken(token)).isTrue();
         assertThat(jwtUtil.getEmailFromRefresh(token)).isEqualTo("user@test.com");
+        assertThat(jwtUtil.getEmailFromRefresh("broken")).isNull();
+        assertThat(jwtUtil.getEmailFromRefresh(jwtUtil.generateAccessToken("user@test.com", "USER"))).isNull();
     }
 
     @Test
-    @DisplayName("Verify 토큰은 validateVerifyToken이 통과한다")
+    @DisplayName("Verify 토큰은 getEmailFromVerifyToken 으로 이메일을 꺼낸다")
     void verifyToken_roundtrip() {
         String token = jwtUtil.generateVerifyToken("user@test.com");
 
-        assertThat(jwtUtil.validateVerifyToken(token)).isTrue();
         assertThat(jwtUtil.getEmailFromVerifyToken(token)).isEqualTo("user@test.com");
     }
 
@@ -111,7 +111,7 @@ class JwtUtilTest {
     void verifyValidation_rejectsAccessToken() {
         String accessToken = jwtUtil.generateAccessToken("user@test.com", "USER");
 
-        assertThat(jwtUtil.validateVerifyToken(accessToken)).isFalse();
+        assertThat(jwtUtil.getEmailFromVerifyToken(accessToken)).isNull();
     }
 
     @Test

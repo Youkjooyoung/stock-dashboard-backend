@@ -2,6 +2,9 @@ package com.stock.dashboard.service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +34,7 @@ public class AdminService {
     private final RefreshTokenDao refreshTokenDao;
     private final UserTokenService userTokenService;
     // 메일 발송은 돈이 들고 받는 사람 메일함을 채운다. 같은 회원에게 1시간에 3번까지만 다시 보낸다(키는 실제 회원 ID).
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private final RequestLimiter resendLimiter = new RequestLimiter(3, Duration.ofHours(1), Clock.systemUTC());
 
     public List<Map<String, Object>> getAllAlerts() {
@@ -50,7 +54,8 @@ public class AdminService {
     }
 
     public Map<String, Object> getStats() {
-        return adminDao.selectStats();
+        LocalDate today = LocalDate.now(SEOUL);
+        return adminDao.selectStats(Date.from(today.atStartOfDay(SEOUL).toInstant()));
     }
 
     public List<Map<String, Object>> getTopWatchlist() {
@@ -68,7 +73,12 @@ public class AdminService {
             throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "같은 회원에게는 1시간에 3번까지 다시 보낼 수 있습니다.");
         // 토큰은 해시로만 저장하므로 예전 링크를 다시 보낼 수 없다. 새 토큰을 만들어 보낸다(예전 링크는 무효).
         String token = userTokenService.issue(user.getUserId(), UserTokenService.EMAIL_VERIFY, UserTokenService.EMAIL_VERIFY_TTL);
-        emailService.sendVerificationEmail(user.getEmail(), token);
+        try {
+            emailService.sendVerificationEmail(user.getEmail(), token);
+        } catch (Exception e) {
+            resendLimiter.release(String.valueOf(userId)); // 보내지 못한 메일은 한도에 넣지 않는다
+            throw e;
+        }
     }
 
     public void unlockAccount(int userId) {
