@@ -9,7 +9,8 @@ SSL_KEY_STORE_PASSWORD=change-me
 SSL_KEY_STORE_TYPE=PKCS12
 SSL_KEY_ALIAS=stock-dashboard
 
-DB_URL=jdbc:mysql://localhost:3306/stock_dashboard?serverTimezone=Asia/Seoul
+# serverTimezone 은 MySQL 서버의 시간대와 같게 둔다(SELECT @@system_time_zone). 운영 DB 는 UTC, 한국 시간 PC 의 로컬 DB 는 Asia/Seoul.
+DB_URL=jdbc:mysql://localhost:3306/stock_dashboard?serverTimezone=UTC
 DB_USERNAME=stock_user
 DB_PASSWORD=change-me
 # Flyway: 마이그레이션 전용 계정(테이블 생성·변경 권한). 로컬에서는 DB_USERNAME 과 같아도 된다.

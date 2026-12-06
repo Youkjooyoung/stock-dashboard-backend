@@ -71,7 +71,7 @@ sql/                 # 운영에 손으로 먼저 적용한 SQL (V7~V11 리팩�
 
 | 변수 | 예시 / 설명 |
 |---|---|
-| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | `jdbc:mysql://localhost:3306/stock_dashboard?serverTimezone=Asia/Seoul` |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | `jdbc:mysql://localhost:3306/stock_dashboard?serverTimezone=UTC` (`serverTimezone` 은 MySQL 서버 시간대와 같게. 한국 시간 PC 의 로컬 DB 면 `Asia/Seoul`) |
 | `FLYWAY_ENABLED`, `FLYWAY_USER`, `FLYWAY_PASSWORD` | `true` / 로컬에서는 DB 계정과 같아도 됩니다 |
 | `JWT_SECRET_ACCESS`, `JWT_SECRET_REFRESH` | 32자 이상의 서로 다른 임의 문자열 |
 | `SERVER_SSL_ENABLED` | 로컬에서 인증서 없이 실행할 때 `false` |

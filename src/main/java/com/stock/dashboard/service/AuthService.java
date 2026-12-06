@@ -47,7 +47,6 @@ public class AuthService {
     private final RequestLimiter        loginFailLimiter = new RequestLimiter(MAX_LOGIN_FAILURES, Duration.ofMinutes(15), Clock.systemUTC());
     // 리프레시 토큰을 바꾼 뒤 예전 토큰을 받아 주는 시간(여러 탭 동시 갱신용).
     private static final int    ROTATION_GRACE_SECONDS = 30;
-    private static final String LOCKED_MESSAGE     = "로그인 시도 횟수 초과로 15분간 로그인이 제한됩니다. 잠시 후 다시 시도해주세요.";
     // 계정 누적 실패 잠금 기준은 UserMapper.updateLoginFail 의 20 이다(여러 IP 로 나눈 대입 공격 대비).
 
     /** 이메일 회원가입. 본인인증(PortOne) 결과와 입력한 이름·전화번호가 같아야 가입되고, 인증 메일을 보낸다. */
@@ -109,12 +108,12 @@ public class AuthService {
 
         // 비밀번호 비교 전에 시도를 먼저 기록한다. 확인과 기록 사이가 벌어지면 동시 요청이 모두 한도 검사를 통과했다.
         if (!loginFailLimiter.tryAcquire(throttleKey))
-            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
+            throw ipThrottled(throttleKey);
 
         if (!passwordEncoder.matches(req.getPassword(), user.getPassword())) {
             userDao.updateLoginFail(req.getEmail());
             int remaining = MAX_LOGIN_FAILURES - loginFailLimiter.count(throttleKey);
-            if (remaining <= 0) throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, LOCKED_MESSAGE);
+            if (remaining <= 0) throw ipThrottled(throttleKey);
             throw new BusinessException("비밀번호가 틀렸습니다. 남은 시도: " + remaining + "회");
         }
         loginFailLimiter.release(throttleKey);
@@ -135,13 +134,24 @@ public class AuthService {
      * 예전에는 관리자만 풀 수 있어서, 남의 이메일로 5번 틀리면 그 계정을 영구히 막을 수 있었다.
      * LOCKED_UNTIL 이 없는 잠금(관리자 처리 대상)은 그대로 막는다.
      */
+    // 같은 IP·같은 계정의 비밀번호 로그인만 막힌다. 소셜 로그인은 비밀번호 추측이 아니라 막지 않는다(막으면 남이 일부러 틀려 내 로그인을 모두 막을 수 있다).
+    private BusinessException ipThrottled(String throttleKey) {
+        return new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "이 기기에서 비밀번호를 여러 번 틀려 비밀번호 로그인이 제한됐습니다. "
+                + minutesLeft(loginFailLimiter.retryAfter(throttleKey)) + "분 뒤 다시 시도하거나, 소셜 로그인 또는 비밀번호 찾기를 이용하세요.");
+    }
+
+    private static long minutesLeft(Duration d) {
+        return Math.max(1, (d.getSeconds() + 59) / 60);
+    }
+
     public void ensureNotLocked(UserDto user) {
         if (!"Y".equals(user.getAccountLocked())) return;
         Date until = user.getLockedUntil();
         if (until == null)
             throw new BusinessException(HttpStatus.FORBIDDEN, "계정이 잠겼습니다. 관리자에게 문의하세요.");
         if (new Date().before(until))
-            throw new BusinessException(HttpStatus.FORBIDDEN, LOCKED_MESSAGE);
+            throw new BusinessException(HttpStatus.FORBIDDEN,
+                    "로그인 실패가 많아 계정이 잠겼습니다. " + minutesLeft(Duration.ofMillis(until.getTime() - System.currentTimeMillis())) + "분 뒤 다시 시도해주세요.");
         userDao.resetLoginFail(user.getEmail());
         user.setAccountLocked("N");
         user.setLoginFailCnt(0);
