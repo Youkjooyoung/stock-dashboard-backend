@@ -222,3 +222,18 @@ erDiagram
 3. `sql/V20261201_stock_price_refactor.sql` 을 실행한다(중복 정리 + 유니크 키, 몇 분 걸릴 수 있음).
 4. 백엔드를 배포한다. Flyway 가 V7~V11 을 적용한다.
 5. 문제가 생기면 2의 백업으로 복원하고 이전 버전을 다시 배포한다(Flyway 는 되돌리기가 없다).
+
+## 백업·복구 (2026-12-06)
+
+운영 MySQL 은 EC2 안에 있다. 백업은 두 겹이다.
+
+| 무엇 | 어디에 | 보관 | 막는 사고 |
+| --- | --- | --- | --- |
+| `mysqldump` (매일 04:00 KST, 수집 시간과 겹치지 않음) | EC2 `/var/backups/stock-dashboard` (root 전용) | 7일 | 잘못된 삭제·마이그레이션 |
+| EBS 스냅샷 (Data Lifecycle Manager, 매일 05:00 KST) | AWS 스냅샷(서버 밖) | 7일 | 서버·디스크 유실 |
+
+- 설치: 서버에서 `sudo bash ops/install-db-backup.sh`. systemd 타이머 `stock-db-backup.timer` 를 켜고 첫 백업을 바로 만든다.
+- 상태: `systemctl list-timers stock-db-backup.timer`, 결과: `journalctl -u stock-db-backup -n 5`.
+- 복구 연습: `sudo stock-db-restore-drill`. 최신 백업을 임시 DB 에 복원해 테이블별 행 수를 운영과 나란히 보여 주고 임시 DB 를 지운다. 분기마다 한 번 돌린다.
+- 실제 복구: 서비스를 멈추고 `gunzip -c <백업> | sudo mysql <DB>` (덤프가 테이블을 지우고 다시 만든다) 후 다시 시작한다. 서버가 사라졌으면 스냅샷으로 볼륨을 만들어 새 EC2 에 붙인다.
+- 백업 파일에는 개인정보가 들어 있다. 서버 밖으로 복사하지 않는다.
