@@ -30,7 +30,8 @@ import lombok.RequiredArgsConstructor;
 public class NoticeService {
 
     static final int TITLE_MAX = 100;
-    static final int CONTENT_MAX = 5000;
+    // 관리자 공지는 프론트 편집기(Tiptap)가 만든 HTML 이라 태그까지 길이에 들어간다(보이는 글자 5000자 + 서식). 컬럼은 TEXT.
+    static final int CONTENT_MAX = 20000;
     // shortcut: 최근 200건만 내려준다. 글이 많아지면 서버 페이지네이션으로 바꾼다.
     static final int LIST_LIMIT = 200;
     private static final Set<String> SOURCES = Set.of("ADMIN", "SYSTEM");
