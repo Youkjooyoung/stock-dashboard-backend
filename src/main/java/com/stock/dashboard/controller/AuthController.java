@@ -46,6 +46,8 @@ public class AuthController {
     @Value("${kakao.redirect-uri}")  private String kakaoRedirectUri;
     @Value("${google.client-id}")    private String googleClientId;
     @Value("${google.redirect-uri}") private String googleRedirectUri;
+    @Value("${naver-login.client-id}")    private String naverClientId;
+    @Value("${naver-login.redirect-uri}") private String naverRedirectUri;
     @Value("${app.base.url}")        private String appBaseUrl;
 
     private final AuthService         authService;
@@ -77,8 +79,8 @@ public class AuthController {
     }
 
     // ── 소셜 로그인 ─────────────────────────────────────────────
-    // 1) /{provider}/login?state=… : 카카오·구글 로그인 화면으로 보낸다. state 는 프론트가 만들어 sessionStorage 에 둔 값이다.
-    // 2) 카카오·구글이 redirect-uri(프론트 /oauth/kakao 등)로 code·state 를 돌려준다.
+    // 1) /{provider}/login?state=… : 카카오·구글·네이버 로그인 화면으로 보낸다. state 는 프론트가 만들어 sessionStorage 에 둔 값이다.
+    // 2) 카카오·구글·네이버가 redirect-uri(프론트 /oauth/kakao 등)로 code·state 를 돌려준다.
     // 3) 프론트가 state 가 자기가 만든 값과 같은지 확인한 뒤 POST /{provider}/exchange 로 code 를 보내 토큰을 JSON 으로 받는다.
     //    남이 발급받은 code 를 심는 로그인 CSRF 는 피해자 브라우저에 그 state 가 없어서 막히고,
     //    exchange 를 직접 부르는 것은 JSON POST 라 다른 사이트에서는 CORS preflight 에 걸린다.
@@ -109,6 +111,8 @@ public class AuthController {
                     + "&redirect_uri=" + redirectUri + "&response_type=code&scope=openid%20email%20profile";
             case "KAKAO"  -> "https://kauth.kakao.com/oauth/authorize?client_id=" + kakaoClientId
                     + "&redirect_uri=" + redirectUri + "&response_type=code";
+            case "NAVER"  -> "https://nid.naver.com/oauth2.0/authorize?client_id=" + naverClientId
+                    + "&redirect_uri=" + redirectUri + "&response_type=code";
             default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
         };
         socialLoginService.checkLinkAllowed(email);
@@ -125,7 +129,7 @@ public class AuthController {
         if (request == null || !request.email().equals(email)) {
             throw new BusinessException("연동 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주십시오.");
         }
-        socialLoginService.linkSocial(request.email(), request.provider(), body.get("code"));
+        socialLoginService.linkSocial(request.email(), request.provider(), body.get("code"), body.get("state"));
         return ResponseEntity.ok(Map.of("success", true, "provider", request.provider().toLowerCase()));
     }
 
@@ -138,6 +142,12 @@ public class AuthController {
     @PostMapping("/google/exchange")
     public ResponseEntity<Map<String, Object>> googleExchange(@RequestBody Map<String, String> body) throws Exception {
         return withRefreshCookie(socialLoginService.googleLogin(body.get("code")));
+    }
+
+    // 네이버는 토큰 교환에도 state 가 필요하다. 프론트가 자기 state 와 같은지 확인한 뒤 code 와 함께 보낸다.
+    @PostMapping("/naver/exchange")
+    public ResponseEntity<Map<String, Object>> naverExchange(@RequestBody Map<String, String> body) throws Exception {
+        return withRefreshCookie(socialLoginService.naverLogin(body.get("code"), body.get("state")));
     }
 
     /**
@@ -155,6 +165,12 @@ public class AuthController {
             "https://kauth.kakao.com/oauth/authorize?client_id=%s&redirect_uri=%s&response_type=code",
             kakaoClientId, kakaoRedirectUri
         ) + stateParam(state));
+    }
+
+    @GetMapping("/naver/login")
+    public void naverLogin(@RequestParam String state, HttpServletResponse response) throws Exception {
+        response.sendRedirect("https://nid.naver.com/oauth2.0/authorize?response_type=code&client_id=" + naverClientId
+            + "&redirect_uri=" + URLEncoder.encode(naverRedirectUri, StandardCharsets.UTF_8) + stateParam(state));
     }
 
     // state 는 프론트가 만들고 콜백에서 검사한다(로그인 CSRF 방지). 서버는 형식만 확인해 그대로 넘긴다.

@@ -2,7 +2,7 @@
 
 ## Project
 - Spring Boot 4.1.3 (Spring Framework 7) backend for the stock dashboard.
-- Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth, PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK), Sentry (error alerts).
+- Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth (Kakao, Google, Naver), PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK), Sentry (error alerts).
 - Main package: `com.stock.dashboard`.
 
 ## Local Commands
@@ -36,7 +36,7 @@ These rules come from the 2026-10-15 security review. Each one closes a problem 
 - Personal data goes to `/user/queue/**` through `convertAndSendToUser(email, ...)`, never to a `/topic/**` destination keyed by a user ID.
 - Shared or broadcast responses (chat, rankings) must not contain email addresses or other personal data. Expose a public ID such as `senderId` and mark internal fields with `@JsonIgnore`.
 - Never put access or refresh tokens in URLs (query, fragment, OAuth `state`). Social account linking uses `OAuthLinkStateStore` with POST `/api/auth/link/{provider}/start` and `/api/auth/link/callback`.
-- Trust a social provider's email only when the provider marks it verified (Kakao `is_email_verified`, Google `verified_email`). Social login must apply the same lock and soft-delete checks as password login.
+- Trust a social provider's email only when the provider marks it verified (Kakao `is_email_verified`, Google `verified_email`). Naver has no verified flag: trust only an `@naver.com` address (the Naver account's own mailbox) and use the replacement `naver_<id>@naver.com` for any other email (decided 2026-12-08). Social login must apply the same lock and soft-delete checks as password login.
 - A first-time social user gets no account at login: `/api/auth/{provider}/exchange` returns `signupRequired` with a 10-minute `social_signup` token (response body only, never a URL). `POST /api/auth/social/signup` (permitAll) creates the user only after PortOne verification passes the under-14 check (403), so no personal data of a child is stored.
 - Identity verification (PortOne) must check `code == 0` and `certified == true`. Never treat two empty values as a match, and store the certified name/phone instead of user-submitted values.
 - User-facing errors throw `BusinessException` with an HTTP status. `GlobalExceptionHandler` hides every other exception behind a fixed message; never return `e.getMessage()` from library or database exceptions.

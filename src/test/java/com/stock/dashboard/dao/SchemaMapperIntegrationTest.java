@@ -1,6 +1,7 @@
 package com.stock.dashboard.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Date;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.ActiveProfiles;
@@ -460,5 +462,26 @@ class SchemaMapperIntegrationTest {
             userSocialDao.insertSocial(dto);
         }
         assertThat(userSocialDao.selectByProviderAndEmail("KAKAO", email)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("V16: 소셜 제공자로 NAVER 는 저장되고, 목록에 없는 값은 CHECK 로 거부된다")
+    void userSocial_naverProvider() {
+        UserSocialDto naver = new UserSocialDto();
+        naver.setUserId(newUser("nv"));
+        naver.setProvider("NAVER");
+        // 네이버 회원 식별자는 앱마다 다른 긴 문자열이다. PROVIDER_USER_ID(64자) 안에 들어가야 한다.
+        String naverId = "nv-" + UUID.randomUUID() + "-abcdefghij";
+        naver.setProviderUserId(naverId);
+        naver.setProviderEmail("nv@naver.com");
+        userSocialDao.insertSocial(naver);
+        assertThat(userSocialDao.selectByProviderAndUserId("NAVER", naverId).getUserId()).isEqualTo(naver.getUserId());
+
+        UserSocialDto unknown = new UserSocialDto();
+        unknown.setUserId(newUser("ln"));
+        unknown.setProvider("LINE");
+        unknown.setProviderUserId("id-" + UUID.randomUUID());
+        unknown.setProviderEmail("ln@test.com");
+        assertThatThrownBy(() -> userSocialDao.insertSocial(unknown)).isInstanceOf(DataAccessException.class);
     }
 }

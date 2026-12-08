@@ -88,6 +88,7 @@ public class SecurityConfig {
                     "/api/auth/check-deleted",
                     "/api/auth/kakao/**",
                     "/api/auth/google/**",
+                    "/api/auth/naver/**",
                     // 소셜 첫 가입(가입 토큰 + 본인인증). 아직 계정이 없어 로그인할 수 없다.
                     "/api/auth/social/signup",
                     "/api/news/**",
