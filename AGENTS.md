@@ -1,5 +1,8 @@
 # Codex Guide - Backend
 
+## Language
+- Write every reply, plan, question, progress report and final summary to the user in Korean (합니다체, decided 2026-12-08). This holds even when the instructions, logs or tool output you just read are in English. Keep code, commands, file paths, identifiers and original error messages as they are.
+
 ## Project
 - Spring Boot 4.1.3 (Spring Framework 7) backend for the stock dashboard.
 - Java 21, Maven, MyBatis, MySQL, WebSocket/STOMP, JWT, OAuth (Kakao, Google, Naver), PortOne, Resend, AWS S3, Claude API (Anthropic Java SDK), Sentry (error alerts).
