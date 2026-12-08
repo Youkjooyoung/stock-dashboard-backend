@@ -1,6 +1,6 @@
 # DB 스키마 (개미레이더)
 
-MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V15(2026-12-06) 기준이다.
+MySQL 8.0(utf8mb4). 스키마는 Flyway(`src/main/resources/db/migration`)로만 바꾼다. 이 문서는 V16(2026-12-08) 기준이다.
 
 ## 규칙
 
@@ -88,7 +88,7 @@ erDiagram
     USER_SOCIAL {
         BIGINT SOCIAL_ID PK
         BIGINT USER_ID FK
-        VARCHAR PROVIDER "KAKAO/GOOGLE"
+        VARCHAR PROVIDER "KAKAO/GOOGLE/NAVER"
         VARCHAR PROVIDER_USER_ID "소셜 회원번호(V12)"
         VARCHAR PROVIDER_EMAIL
         DATETIME CREATED_AT
@@ -214,6 +214,7 @@ erDiagram
 | V13 | 2026-12-06 | 문의 카테고리(INQUIRY.CATEGORY, 기존 문의는 ETC), 문의·답변·공지 첨부 이미지(INQUIRY_IMAGE, NOTICE_IMAGE) |
 | V14 | 2026-12-06 | USER_SOCIAL 이메일 유니크 키를 일반 인덱스로(연동은 V12 회원번호로 구분, 이메일은 바뀌거나 다시 쓰일 수 있음) |
 | V15 | 2026-12-06 | 회원 주소(ADDRESS, ADDRESS_DETAIL) 값을 비움. 가입 때 더 이상 받지 않는다. 열은 남김 |
+| V16 | 2026-12-08 | USER_SOCIAL 제공자 CHECK(`CK_USER_SOCIAL_PROVIDER`)에 NAVER 추가(지우고 같은 이름으로 다시 만듦) |
 
 ### 운영 적용 순서(V7~V11)
 

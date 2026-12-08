@@ -35,7 +35,7 @@ import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** 카카오·구글 로그인과 로그인한 계정에 소셜 계정 연동. */
+/** 카카오·구글·네이버 로그인과 로그인한 계정에 소셜 계정 연동. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -61,6 +61,9 @@ public class SocialLoginService {
     @Value("${google.client-id}")      private String googleClientId;
     @Value("${google.client-secret}")  private String googleClientSecret;
     @Value("${google.redirect-uri}")   private String googleRedirectUri;
+    @Value("${naver-login.client-id}")     private String naverClientId;
+    @Value("${naver-login.client-secret}") private String naverClientSecret;
+    @Value("${naver-login.redirect-uri}")  private String naverRedirectUri;
 
     public Map<String, Object> kakaoLogin(String code) throws Exception {
         JsonNode info   = fetchKakaoUser(code, kakaoRedirectUri);
@@ -74,6 +77,13 @@ public class SocialLoginService {
         String nickname = info.path("name").asText("");
         if (nickname.isEmpty()) nickname = "구글 사용자";
         return handleSocialLogin("GOOGLE", googleEmail(info), info.path("id").asText(), nickname);
+    }
+
+    public Map<String, Object> naverLogin(String code, String state) throws Exception {
+        JsonNode info   = fetchNaverUser(code, state, naverRedirectUri);
+        String nickname = info.path("nickname").asText("");
+        if (nickname.isEmpty()) nickname = "네이버 사용자";
+        return handleSocialLogin("NAVER", naverEmail(info), info.path("id").asText(), nickname);
     }
 
     /**
@@ -124,15 +134,20 @@ public class SocialLoginService {
     }
 
     /** 로그인한 사용자(email)에게 소셜 계정을 연결한다. email 은 서버가 발급한 state 에서 꺼낸 값이다. */
-    public void linkSocial(String email, String provider, String code) throws Exception {
+    public void linkSocial(String email, String provider, String code, String state) throws Exception {
         UserDto user = userService.getUser(email);
         String linkRedirectUri = appBaseUrl + "/oauth/link";
         JsonNode info = switch (provider) {
             case "GOOGLE" -> fetchGoogleUser(code, linkRedirectUri);
             case "KAKAO"  -> fetchKakaoUser(code, linkRedirectUri);
+            case "NAVER"  -> fetchNaverUser(code, state, linkRedirectUri);
             default -> throw new BusinessException("지원하지 않는 소셜 서비스입니다.");
         };
-        String providerEmail = "GOOGLE".equals(provider) ? googleEmail(info) : kakaoEmail(info);
+        String providerEmail = switch (provider) {
+            case "GOOGLE" -> googleEmail(info);
+            case "NAVER"  -> naverEmail(info);
+            default       -> kakaoEmail(info);
+        };
         String providerUserId = info.path("id").asText();
 
         // 이미 같은 서비스(카카오/구글)가 연동돼 있으면 아무것도 하지 않는다.
@@ -180,6 +195,27 @@ public class SocialLoginService {
         }
     }
 
+    /** 네이버는 토큰 요청에도 로그인 요청 때 보낸 state 를 받고, 사용자 정보를 response 안에 담아 준다. */
+    private JsonNode fetchNaverUser(String code, String state, String redirectUri) throws Exception {
+        requireCode(code);
+        requireCode(state);
+        String tokenBody = formBody(Map.of(
+            "grant_type", "authorization_code", "client_id", naverClientId, "client_secret", naverClientSecret,
+            "redirect_uri", redirectUri, "code", code, "state", state));
+        try {
+            String naverToken = fetchAccessToken("네이버", "https://nid.naver.com/oauth2.0/token", tokenBody);
+            JsonNode body = fetchUserInfo("네이버", "https://openapi.naver.com/v1/nid/me", naverToken);
+            // 네이버는 실패도 HTTP 200 에 resultcode 로 알려 줄 수 있다. "00" 만 성공이다.
+            if (!"00".equals(body.path("resultcode").asText())) {
+                log.warn("[소셜로그인] 네이버 사용자 정보 조회 실패: resultcode={}", body.path("resultcode").asText());
+                throw new BusinessException(HttpStatus.BAD_GATEWAY, "네이버 로그인을 확인하지 못했습니다. 다시 로그인해 주십시오.");
+            }
+            return body.path("response");
+        } catch (IOException e) {
+            throw providerDown("네이버", e);
+        }
+    }
+
     /**
      * 카카오가 "인증된 이메일"이라고 확인한 경우에만 그 이메일을 쓴다.
      * 인증되지 않은 이메일을 믿으면, 남의 이메일을 적어 둔 카카오 계정으로 그 사람 계정에 로그인할 수 있다.
@@ -200,6 +236,17 @@ public class SocialLoginService {
         String email = info.path("email").asText("");
         boolean verified = info.path("verified_email").asBoolean(false);
         return verified && !email.isEmpty() ? email : "google_" + id + "@google.com";
+    }
+
+    /**
+     * 네이버는 이메일 인증 여부를 알려 주지 않는다. 네이버 메일 주소(@naver.com)는 그 네이버 계정의 메일함이라 믿고,
+     * 사용자가 바꿔 둔 외부 메일은 남의 주소일 수 있어 대체 주소를 쓴다(2026-12-08 결정, AGENTS.md 보안 규칙의 예외).
+     */
+    private String naverEmail(JsonNode info) {
+        String id = info.path("id").asText("");
+        if (id.isEmpty()) throw new BusinessException(HttpStatus.BAD_GATEWAY, "네이버 사용자 정보를 확인하지 못했습니다. 다시 로그인해 주십시오.");
+        String email = info.path("email").asText("");
+        return email.matches("(?i)[^@\\s]+@naver\\.com") ? email : "naver_" + id + "@naver.com";
     }
 
     // 연결 실패·시간 초과·JSON 이 아닌 응답(IOException)은 500 이 아니라 502 로, 원인은 클래스 이름만 로그에 남긴다.

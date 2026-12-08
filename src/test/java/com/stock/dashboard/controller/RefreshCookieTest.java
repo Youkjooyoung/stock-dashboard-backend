@@ -108,6 +108,32 @@ class RefreshCookieTest {
     void socialLoginRequiresState() throws Exception {
         mockMvc.perform(get("/api/auth/kakao/login")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/auth/google/login")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/auth/naver/login")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/auth/naver/login").param("state", "bad state&x=1")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("네이버 로그인 시작은 네이버 인증 주소로 보내고 redirect_uri 를 인코딩하고 state 를 붙인다")
+    void naverLoginRedirects() throws Exception {
+        mockMvc.perform(get("/api/auth/naver/login").param("state", "abcdefghij0123456789"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location",
+                        "https://nid.naver.com/oauth2.0/authorize?response_type=code&client_id=test"
+                                + "&redirect_uri=http%3A%2F%2Flocalhost%2Fnaver&state=abcdefghij0123456789"));
+    }
+
+    @Test
+    @DisplayName("[보안] 네이버 code 교환도 JSON POST 로만 받고, state 를 함께 넘겨 쿠키를 준다")
+    void naverExchangeJsonPostWithState() throws Exception {
+        when(socialLoginService.naverLogin("c1", "s1")).thenReturn(new HashMap<>(tokens()));
+
+        mockMvc.perform(post("/api/auth/naver/exchange").contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"c1\",\"state\":\"s1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(header().string("Set-Cookie", Matchers.containsString("refresh_token=refresh-jwt")));
+        mockMvc.perform(get("/api/auth/naver/exchange").param("code", "c1").param("state", "s1"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(header().doesNotExist("Set-Cookie"));
     }
 
     @Test
