@@ -40,6 +40,7 @@ public class AiAnalysisService {
             Always include a brief risk note that market data can change and users should make final decisions themselves.
             """;
     private static final String FAILED = "AI 분석 요청에 실패했습니다. 잠시 후 다시 시도해 주십시오.";
+    static final String SUSPENDED = "AI 분석 기능이 현재 중단되었습니다. 이용에 불편을 드려 죄송합니다.";
 
     private final AnthropicClient client;
     private final String model;
@@ -62,7 +63,7 @@ public class AiAnalysisService {
     public String analyze(String prompt, String investStyle) {
         if (client == null) {
             log.error("ANTHROPIC_API_KEY environment variable is not configured.");
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "AI 분석을 쓸 수 없습니다. 잠시 후 다시 시도해 주십시오.");
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, SUSPENDED);
         }
 
         MessageCreateParams params = MessageCreateParams.builder()
@@ -83,7 +84,7 @@ public class AiAnalysisService {
             // 키와 본문은 남기지 않는다. 상태 코드와 오류 종류만 남긴다.
             // API 가 오류로 응답한 경우라 과금되지 않는다. 503 이면 컨트롤러가 사용 횟수를 돌려준다.
             log.error("Claude API error: status={} type={}", e.statusCode(), e.type().orElse(null));
-            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, FAILED);
+            throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, messageFor(e.statusCode()));
         } catch (AnthropicException e) {
             log.error("Claude API call failed: {}", e.getClass().getSimpleName());
             throw new BusinessException(HttpStatus.BAD_GATEWAY, FAILED);
@@ -108,5 +109,11 @@ public class AiAnalysisService {
         }
         log.info("AI analysis completed - model={} responseLength={}", response.model(), analysis.length());
         return analysis;
+    }
+
+    // 400~403 은 크레딧 소진(400)·키 폐기·권한 문제라 다시 시도해도 같다. 입력 길이·빈 값은 컨트롤러가 먼저 막는다.
+    // 오류 메시지 문구로는 가르지 않는다(Anthropic 문서: 문구는 바뀔 수 있다).
+    static String messageFor(int status) {
+        return status >= 400 && status <= 403 ? SUSPENDED : FAILED;
     }
 }
