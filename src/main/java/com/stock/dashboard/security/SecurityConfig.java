@@ -100,7 +100,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET,
                     "/api/stock/prices",
                     "/api/stock/prices/*",
-                    "/api/stock/prices/*/range"
+                    "/api/stock/prices/*/range",
+                    "/api/stock/signals"
                 ).permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(

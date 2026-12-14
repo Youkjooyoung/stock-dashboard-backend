@@ -450,6 +450,30 @@ class SchemaMapperIntegrationTest {
     }
 
     @Test
+    @DisplayName("시그널: 최근 N거래일 종가와, 기준일을 뺀 직전 365일 고가·저가(0 은 제외)·거래일 수")
+    void signalQueries() {
+        String t = "SG" + System.nanoTime() % 100000;
+        String[][] days = { {"20990101", "1200", "900"}, {"20990102", "1100", "0"}, {"20990105", "1500", "1000"} };
+        for (String[] d : days) {
+            StockPriceDto p = price(t, "시그널", "KOSPI", d[0]); // 2099년: 다른 테스트 데이터보다 늘 최신
+            p.setHipr(Long.parseLong(d[1]));
+            p.setLopr(Long.parseLong(d[2]));
+            stockDao.upsertStockItem(p);
+            stockDao.insertStockPrice(p);
+        }
+        int id = jdbc().queryForObject("SELECT ITEM_ID FROM STOCK_ITEM WHERE TICKER = ?", Integer.class, t);
+
+        assertThat(stockDao.selectRecentCloses(2)).filteredOn(p -> p.getItemId() == id)
+                .extracting(StockPriceDto::getBasDt).containsExactly("20990102", "20990105");
+
+        Map<String, Object> range = stockDao.select52wRange().stream()
+                .filter(r -> ((Number) r.get("itemId")).intValue() == id).findFirst().orElseThrow();
+        assertThat(((Number) range.get("high")).longValue()).isEqualTo(1200);
+        assertThat(((Number) range.get("low")).longValue()).isEqualTo(900);
+        assertThat(((Number) range.get("days")).longValue()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("V14: 같은 소셜 이메일을 다른 회원이 연동해도 중복 키 오류가 나지 않고, 이메일 조회는 한 행만 돌려준다")
     void userSocial_emailNotUnique() {
         String email = "same-" + UUID.randomUUID() + "@test.com";
