@@ -32,6 +32,7 @@ public class SignalService {
 	static final long MIN_AVG_VOLUME = 10_000;  // 하루 몇백 주 도는 종목은 조금만 거래돼도 몇 배가 되어 뺀다
 	static final int MIN_STREAK = 5;            // 일주일(5거래일) 내내
 	static final int TOP_N = 20;
+	static final double PRICE_LIMIT = 30;       // 하루 가격제한폭(±30%). 넘었다면 거래 재개·액면 변경으로 기준가가 바뀐 것이다
 
 	enum Type {
 		NEW_HIGH_52W(byRate().reversed()),
@@ -90,6 +91,12 @@ public class SignalService {
 
 	private static void check(List<StockPriceDto> rows, long[] range, StockPriceDto item, Map<Type, List<SignalDto>> found) {
 		int n = rows.size();
+		// 기준가가 바뀐 종목은 전후 가격을 비교할 수 없어 뺀다(예: 거래정지 1,020원 → 재개 3,885원이 +280% 신고가로 잡혔다).
+		// shortcut: 최근 61거래일만 본다. 그 전의 액면 변경은 52주 신고가·신저가를 놓치게 할 뿐 잘못 잡지는 않는다.
+		for (int i = 1; i < n; i++) {
+			long before = rows.get(i - 1).getClpr();
+			if (before > 0 && Math.abs(rows.get(i).getClpr() - before) * 100.0 / before > PRICE_LIMIT) return;
+		}
 		long close = rows.get(n - 1).getClpr();
 		long prev = n >= 2 ? rows.get(n - 2).getClpr() : 0;
 		double rate = prev > 0 ? (close - prev) * 100.0 / prev : 0;

@@ -108,14 +108,24 @@ class SignalServiceTest {
     @DisplayName("20일 이동평균이 오늘 60일 이동평균을 뚫으면 골든·데드크로스")
     void cross() {
         long[] up = Arrays.copyOf(flat(60, 100), 61);
-        up[60] = 200;
+        up[60] = 120;
         assertThat(types(run(series(1, up), Map.of()))).containsExactly("GOLDEN_CROSS");
 
         long[] down = Arrays.copyOf(flat(60, 100), 61);
-        down[60] = 50;
+        down[60] = 80;
         assertThat(types(run(series(1, down), Map.of()))).containsExactly("DEAD_CROSS");
 
         assertThat(run(series(1, flat(61, 100)), Map.of())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("하루 등락이 가격제한폭(30%)을 넘은 종목은 기준가가 바뀐 것이라 뺀다(거래 재개 1,020 → 3,885)")
+    void priceBaseChangeSkipped() {
+        List<StockPriceDto> resumed = series(1, 1020, 1020, 3885);
+        assertThat(run(resumed, Map.of(1, new long[] {3350, 900, 250}))).isEmpty();
+
+        List<StockPriceDto> limitUp = series(1, 1000, 1300); // 상한가(+30%)는 정상 거래라 남긴다
+        assertThat(types(run(limitUp, Map.of(1, new long[] {1200, 900, 250})))).containsExactly("NEW_HIGH_52W");
     }
 
     @Test
