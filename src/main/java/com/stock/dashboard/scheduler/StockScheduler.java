@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.stock.dashboard.service.PriceAlertService;
+import com.stock.dashboard.service.SignalService;
 import com.stock.dashboard.service.StockService;
 
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class StockScheduler {
 
 	private final PriceAlertService alertService;
 	private final StockService stockService;
+	private final SignalService signalService;
 	private final SimpMessagingTemplate messagingTemplate;
 
 	@Scheduled(cron = "0 30 16 * * MON-FRI", zone = "Asia/Seoul")
@@ -69,6 +71,12 @@ public class StockScheduler {
 				collected++;
 			}
 			cursor = cursor.minusDays(1);
+		}
+		// 시그널 계산은 약 10초 걸린다. 첫 방문자가 기다리지 않게 알리기 전에 미리 계산해 캐시에 둔다.
+		try {
+			signalService.getSignals();
+		} catch (Exception e) {
+			log.warn("[스케줄러] 시그널 미리 계산 실패: {}", e.getClass().getSimpleName());
 		}
 		// 날짜마다 보내면 접속자 전원이 5번씩 최신 시세를 다시 읽었다. 백필이 끝난 뒤 한 번만 알린다.
 		// 한 시장만 실패해도 다른 시장은 저장됐을 수 있으므로 성공 여부와 관계없이 보낸다(캐시는 이미 비워졌다).
