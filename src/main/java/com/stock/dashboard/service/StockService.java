@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -256,7 +258,11 @@ public class StockService {
 				}
 				last = new BusinessException(HttpStatus.BAD_GATEWAY, status >= 500 || status == 429
 						? PUBLIC_API_DOWN : "공공데이터 서버가 요청을 거절했습니다(HTTP " + status + ").");
-				if (status >= 400 && status < 500 && status != 429) throw last;
+				if (status >= 400 && status < 500 && status != 429) {
+					// 4xx 본문(XML 또는 JSON)의 returnReasonCode 가 실패 이유다. 예: 12 = 주소 폐기(2026-12 V2 전환)
+					Matcher reason = RETURN_REASON.matcher(response.body());
+					throw reason.find() ? new BusinessException(HttpStatus.BAD_GATEWAY, publicApiError(reason.group(1))) : last;
+				}
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				throw e;
@@ -270,13 +276,15 @@ public class StockService {
 	}
 
 	static final String PUBLIC_API_DOWN = "공공데이터 서버가 응답하지 않습니다.";
+	private static final Pattern RETURN_REASON = Pattern.compile("returnReasonCode\\W*(\\d+)");
 
 	/** 공공데이터포털 공통 resultCode 를 관리자가 바로 알아보는 문구로 바꾼다. */
 	static String publicApiError(String resultCode) {
 		return switch (resultCode) {
 			case "22" -> "공공데이터 일일 호출 한도를 넘었습니다.";
 			case "20", "30", "31", "32" -> "공공데이터 서비스 키가 등록되지 않았거나 만료되었습니다(코드 " + resultCode + ").";
-			case "10", "11", "12" -> "공공데이터 요청 값이 올바르지 않습니다(코드 " + resultCode + ").";
+			case "10", "11" -> "공공데이터 요청 값이 올바르지 않습니다(코드 " + resultCode + ").";
+			case "12" -> "공공데이터 API 주소가 폐기되었거나 없습니다(코드 12).";
 			case "01", "02", "04", "05", "99" -> PUBLIC_API_DOWN;
 			default -> "공공데이터 서버가 오류를 돌려줬습니다(코드 " + resultCode + ").";
 		};
