@@ -30,6 +30,9 @@ class StockControllerValidationTest {
     private StockService stockService;
 
     @MockitoBean
+    private com.stock.dashboard.service.SignalService signalService;
+
+    @MockitoBean
     private JwtAuthFilter jwtAuthFilter;
 
     @Test

@@ -110,7 +110,7 @@ public class StockService {
 			if (failed != null) throw failed;
 		} finally {
 			// 실패해도 비워야 해서 @CacheEvict 대신 finally 에서 직접 비운다.
-			evictCaches("latestPrices");
+			evictCaches("latestPrices", "signals");
 		}
 	}
 
@@ -224,7 +224,7 @@ public class StockService {
 			return inserted;
 		} finally {
 			// collectAllHistory 가 같은 클래스 안에서 부르므로 @CacheEvict 대신 직접 비운다.
-			evictCaches("latestPrices");
+			evictCaches("latestPrices", "signals");
 		}
 	}
 

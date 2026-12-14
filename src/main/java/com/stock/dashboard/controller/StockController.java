@@ -12,8 +12,10 @@ import org.springframework.web.bind.annotation.*;
 
 
 import com.stock.dashboard.validation.InputValidator;
+import com.stock.dashboard.dto.SignalDto;
 import com.stock.dashboard.dto.StockPriceDto;
 import com.stock.dashboard.exception.BusinessException;
+import com.stock.dashboard.service.SignalService;
 import com.stock.dashboard.service.StockService;
 
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,7 @@ public class StockController {
     private static final long MAX_RANGE_DAYS = 3660;
 
     private final StockService stockService;
+    private final SignalService signalService;
 
     private static LocalDate parseDate(String date) {
         try {
@@ -94,6 +97,12 @@ public class StockController {
     @GetMapping("/prices")
     public ResponseEntity<List<StockPriceDto>> getLatestPrices() {
         return ResponseEntity.ok(stockService.getLatestPrices());
+    }
+
+    // 오늘의 시그널(최신 거래일 기준 52주 신고가·신저가, 거래량 급증, 연속 상승·하락, 골든·데드크로스)
+    @GetMapping("/signals")
+    public ResponseEntity<List<SignalDto>> getSignals() {
+        return ResponseEntity.ok(signalService.getSignals());
     }
 
     // 특정 종목 과거 데이터 수집

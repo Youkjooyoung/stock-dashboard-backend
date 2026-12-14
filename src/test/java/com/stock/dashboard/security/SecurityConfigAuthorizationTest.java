@@ -40,6 +40,8 @@ class SecurityConfigAuthorizationTest {
     void latestPricesRemainPublic() throws Exception {
         mockMvc.perform(get("/api/stock/prices"))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/stock/signals"))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk());
     }
@@ -129,6 +131,10 @@ class SecurityConfigAuthorizationTest {
 
     @RestController
     static class TestEndpoints {
+
+        @GetMapping("/api/stock/signals")
+        void signals() {
+        }
 
         @GetMapping("/api/stock/prices")
         void prices() {

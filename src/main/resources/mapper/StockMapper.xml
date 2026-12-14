@@ -111,4 +111,26 @@
         GROUP BY TRADE_DATE
     </select>
 
+    <!-- 시그널: 최근 days 거래일(전 종목 공통 날짜)의 종가·거래량. 종목·날짜순 -->
+    <select id="selectRecentCloses" resultType="com.stock.dashboard.dto.StockPriceDto">
+        SELECT P.ITEM_ID AS itemId, DATE_FORMAT(P.TRADE_DATE, '%Y%m%d') AS basDt, P.CLOSE_PRICE AS clpr, P.VOLUME AS trqu
+        FROM STOCK_PRICE P
+        WHERE P.TRADE_DATE &gt;= (
+            SELECT MIN(D.TRADE_DATE) FROM (
+                SELECT DISTINCT TRADE_DATE FROM STOCK_PRICE ORDER BY TRADE_DATE DESC LIMIT #{days}
+            ) D
+        )
+        ORDER BY P.ITEM_ID, P.TRADE_DATE
+    </select>
+
+    <!-- 시그널: 최신 거래일 직전 365일의 종목별 고가 최댓값·저가 최솟값·거래일 수. 거래정지일의 0 은 뺀다 -->
+    <select id="select52wRange" resultType="map">
+        SELECT P.ITEM_ID AS itemId, MAX(P.HIGH_PRICE) AS high, MIN(NULLIF(P.LOW_PRICE, 0)) AS low, COUNT(*) AS days
+        FROM STOCK_PRICE P
+        JOIN (SELECT MAX(TRADE_DATE) AS D FROM STOCK_PRICE) L
+        WHERE P.TRADE_DATE &gt;= L.D - INTERVAL 365 DAY
+        AND P.TRADE_DATE &lt; L.D
+        GROUP BY P.ITEM_ID
+    </select>
+
 </mapper>
