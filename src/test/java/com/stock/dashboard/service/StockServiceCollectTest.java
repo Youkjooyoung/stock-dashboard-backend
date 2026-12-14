@@ -72,6 +72,17 @@ class StockServiceCollectTest {
     }
 
     @Test
+    @DisplayName("4xx 본문의 returnReasonCode 로 실패 이유를 알린다(12 = 주소 폐기)")
+    void http4xx_returnReasonCodeInBody() throws Exception {
+        answer(uri -> response(400, "<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE ERROR</errMsg>"
+                + "<returnAuthMsg>NO_OPENAPI_SERVICE_ERROR</returnAuthMsg><returnReasonCode>12</returnReasonCode>"
+                + "</cmmMsgHeader></OpenAPI_ServiceResponse>"));
+
+        assertThatThrownBy(() -> service.saveStockPrices("20261204"))
+                .hasMessage("공공데이터 API 주소가 폐기되었거나 없습니다(코드 12).");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     @DisplayName("종료 중 인터럽트는 삼키지 않고 바로 멈춘다(재시도·다음 시장 없음)")
     void interrupt_stopsImmediately() throws Exception {
