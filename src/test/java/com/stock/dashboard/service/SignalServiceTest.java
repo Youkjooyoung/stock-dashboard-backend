@@ -129,6 +129,17 @@ class SignalServiceTest {
     }
 
     @Test
+    @DisplayName("기준일 거래량이 0(거래정지)이면 뺀다(고가 0이 쌓여 직전 최고 0원 신고가로 잡혔다)")
+    void haltedItemSkipped() {
+        Map<Integer, long[]> range = Map.of(1, new long[] {0, 0, 250});
+        List<StockPriceDto> halted = series(1, 4200, 4200);
+        halted.get(1).setTrqu(0);
+        assertThat(run(halted, range)).isEmpty();
+
+        assertThat(types(run(series(1, 4200, 4200), range))).containsExactly("NEW_HIGH_52W"); // 거래가 있으면 그대로 계산
+    }
+
+    @Test
     @DisplayName("기준일에 시세가 없는 종목(거래정지 등)은 뺀다")
     void staleItemSkipped() {
         List<StockPriceDto> rows = series(1, 100, 101, 102, 103, 104, 105);
