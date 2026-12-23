@@ -1,0 +1,36 @@
+name: RPA Daily Check
+
+# 운영 점검 RPA: 시세 수집 누락을 다시 수집하고, 복구·지연이 있으면 SYSTEM 공지를 올린다(ops/rpa/daily_check.py).
+on:
+  schedule:
+    - cron: "30 3 * * 1-6" # 월~토 12:30 KST, 11:00 백필이 끝난 뒤
+  workflow_dispatch:
+    inputs:
+      announce:
+        description: "자동 점검 시작 안내 공지를 함께 올린다"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rpa-daily-check
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Test
+        run: python3 -B -m unittest discover -s ops/rpa
+
+      - name: Check collection
+        run: python3 -B ops/rpa/daily_check.py
+        env:
+          RPA_ADMIN_EMAIL: ${{ secrets.RPA_ADMIN_EMAIL }}
+          RPA_ADMIN_PASSWORD: ${{ secrets.RPA_ADMIN_PASSWORD }}
+          ANNOUNCE: ${{ inputs.announce }}
