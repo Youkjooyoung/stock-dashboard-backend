@@ -25,6 +25,7 @@
 - AI: `GET /api/ai/usage` (used/limit in the last hour); `GET/PUT /api/user/invest-style` (SHORT/LONG/STABLE) is appended to the Claude system prompt.
 - Signals: `GET /api/stock/signals` (public) lists today's signals from stored daily prices (52-week high/low, volume surge, 5-day streaks, 20/60-day MA cross; top 20 each, thresholds in `SignalService`). Cached as `signals` and cleared with `latestPrices` after each collection. Real-time quotes were rejected on 2026-12-14: the KIS Open API terms (Article 5③) forbid giving quotes to third parties.
 - Collection monitor (RPA hook): `GET /api/admin/collect/gaps?days=30` flags weekdays with 0 rows or under 90% of the busiest day; re-collect a day with `POST /api/stock/collect?basDt=`.
+- Operations RPA (2026-12-23): `ops/rpa/daily_check.py`, run by the `RPA Daily Check` workflow Mon-Sat 12:30 KST with the admin account in the secrets `RPA_ADMIN_EMAIL`/`RPA_ADMIN_PASSWORD`. It re-collects missing days and posts a `SYSTEM` notice only when a day was recovered or is still failing (failure also fails the workflow); a day that stays at 0 rows after a successful request is treated as a market holiday and gets no notice. It never posts the same title twice. Its daily login replaces the admin's refresh token, so a browser session of that admin must log in again after 12:30.
 
 ## Coding Rules
 - Use constructor injection with `@RequiredArgsConstructor` and `private final` dependencies.
