@@ -91,6 +91,8 @@ public class SignalService {
 
 	private static void check(List<StockPriceDto> rows, long[] range, StockPriceDto item, Map<Type, List<SignalDto>> found) {
 		int n = rows.size();
+		// 거래정지(기준일 거래 0주)는 고가가 0으로 쌓여 직전 최고 0원인 52주 신고가로 잡혔다.
+		if (rows.get(n - 1).getTrqu() == 0) return;
 		// 기준가가 바뀐 종목은 전후 가격을 비교할 수 없어 뺀다(예: 거래정지 1,020원 → 재개 3,885원이 +280% 신고가로 잡혔다).
 		// shortcut: 최근 61거래일만 본다. 그 전의 액면 변경은 52주 신고가·신저가를 놓치게 할 뿐 잘못 잡지는 않는다.
 		for (int i = 1; i < n; i++) {
